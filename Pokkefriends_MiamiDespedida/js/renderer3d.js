@@ -1,5 +1,5 @@
 // ============================================================================
-// BLOQUE 2 — renderer3d.js v31 (PELOTA CLÁSICA FLÚOR + SOMBRA PROYECTADA + REFLEJO BLINDEX + CANCHA POR ESTADIO)
+// BLOQUE 2 — renderer3d.js v43 (CINEMÁTICAS PROCEDURALES PARA LOS 4 PODERES REALES DE TONGAS: SOL PERDIDO, MEDIALUNA, MOTORIZADO Y SPINETIANO)
 // - Pivote real del pie trasero en punta (chau saltito)
 // - Pose nativa de Contrapared hacia el vidrio trasero
 // - Frenadas con peso + estiramiento equilibrado en pelotas exigidas
@@ -801,9 +801,22 @@
       if (floorCracks && floorCracks.length) {
         for (const cr of floorCracks) {
           const cp = P(cr.x, 0.02, cr.z); if (!cp) continue;
-          const rPx = Math.max(5, (cp.scale / 54) * cr.r * 26);
-          ctx.save(); ctx.fillStyle = 'rgba(4, 6, 16, 0.62)';
-          ctx.beginPath(); ctx.ellipse(cp.x, cp.y, rPx * 0.85, rPx * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+          const rPx = Math.max(7, (cp.scale / 54) * cr.r * 30);
+          ctx.save();
+          // Halo de arena blanca desplazada por el impacto
+          const sg = ctx.createRadialGradient(cp.x, cp.y, rPx * 0.25, cp.x, cp.y, rPx * 1.45);
+          sg.addColorStop(0, 'rgba(226, 232, 240, 0.42)');
+          sg.addColorStop(0.65, 'rgba(148, 163, 184, 0.16)');
+          sg.addColorStop(1, 'rgba(148, 163, 184, 0)');
+          ctx.fillStyle = sg;
+          ctx.beginPath(); ctx.ellipse(cp.x, cp.y, rPx * 1.45, rPx * 0.60, 0, 0, Math.PI * 2); ctx.fill();
+          // Borde desgarrado del césped azul + tierra expuesta
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.82)'; ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)'; ctx.lineWidth = 1.6 * lwS;
+          ctx.beginPath(); ctx.ellipse(cp.x, cp.y, rPx * 0.92, rPx * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = 'rgba(68, 52, 38, 0.88)';
+          ctx.beginPath(); ctx.ellipse(cp.x, cp.y, rPx * 0.62, rPx * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(12, 10, 8, 0.92)';
+          ctx.beginPath(); ctx.ellipse(cp.x, cp.y, rPx * 0.32, rPx * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = cr.glow || 'rgba(255, 200, 40, 0.6)'; ctx.lineWidth = 2.0 * lwS;
           for (const br of cr.branches) {
             const pEnd = P(cr.x + br.dx, 0.02, cr.z + br.dz), pMid = P(cr.x + br.mx, 0.02, cr.z + br.mz);
@@ -875,15 +888,35 @@
       if (glassCracks && glassCracks.length) {
         for (const gc of glassCracks) {
           const gp = P(gc.x, gc.y, gc.z); if (!gp) continue;
-          const rPx = Math.max(12, (gp.scale / 54) * (gc.big ? 124 : 68)), rays = gc.big ? 14 : 9;
-          const sx = gc.side === 'back' ? 1 : 0.48;
+          const rPx = Math.max(14, (gp.scale / 54) * (gc.big ? 130 : 74)), rays = gc.big ? 14 : 10;
+          const sx = gc.side === 'back' ? 1 : 0.50;
           ctx.save();
-          ctx.strokeStyle = 'rgba(0, 243, 255, 0.42)'; ctx.lineWidth = (gc.big ? 4.4 : 3.0) * lwS;
+          // Núcleo astillado + anillos concéntricos de telaraña
+          ctx.fillStyle = 'rgba(12, 20, 38, 0.55)'; ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)'; ctx.lineWidth = 1.8 * lwS;
+          ctx.beginPath(); ctx.ellipse(gp.x, gp.y, rPx * 0.10 * sx, rPx * 0.10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          for (let ring = 1; ring <= 3; ring++) {
+            const rr = rPx * (ring * 0.27);
+            ctx.strokeStyle = ring === 1 ? 'rgba(255,255,255,0.72)' : 'rgba(125,211,252,0.48)';
+            ctx.lineWidth = (1.5 - ring * 0.25) * lwS;
+            ctx.beginPath();
+            for (let k = 0; k <= rays; k++) {
+              const a = (Math.PI * 2 * (k % rays)) / rays + gc.seed;
+              const j = 0.85 + ((k * 37) % 10) * 0.03;
+              const rx = gp.x + Math.cos(a) * rr * j * sx, ry = gp.y + Math.sin(a) * rr * j;
+              if (k === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+            }
+            ctx.stroke();
+          }
+          // Fracturas radiales con brillo de refracción cian/violeta
           for (let k = 0; k < rays; k++) {
-            const ang = (Math.PI * 2 * k) / rays + gc.seed, len = rPx * (0.65 + (k % 3) * 0.25);
-            ctx.beginPath(); ctx.moveTo(gp.x, gp.y);
-            ctx.lineTo(gp.x + Math.cos(ang + 0.14) * len * 0.5 * sx, gp.y + Math.sin(ang + 0.14) * len * 0.5);
-            ctx.lineTo(gp.x + Math.cos(ang) * len * sx, gp.y + Math.sin(ang) * len); ctx.stroke();
+            const ang = (Math.PI * 2 * k) / rays + gc.seed, len = rPx * (0.68 + (k % 3) * 0.24);
+            const mx = gp.x + Math.cos(ang + 0.12) * len * 0.52 * sx, my = gp.y + Math.sin(ang + 0.12) * len * 0.52;
+            const ex = gp.x + Math.cos(ang) * len * sx, ey = gp.y + Math.sin(ang) * len;
+            ctx.strokeStyle = k % 3 === 0 ? 'rgba(192, 132, 252, 0.52)' : 'rgba(0, 243, 255, 0.50)';
+            ctx.lineWidth = (gc.big ? 4.2 : 2.8) * lwS;
+            ctx.beginPath(); ctx.moveTo(gp.x, gp.y); ctx.lineTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.90)'; ctx.lineWidth = 1.2 * lwS;
+            ctx.beginPath(); ctx.moveTo(gp.x, gp.y); ctx.lineTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
           }
           ctx.strokeStyle = 'rgba(245, 252, 255, 0.96)'; ctx.lineWidth = (gc.big ? 2.2 : 1.4) * lwS;
           for (let k = 0; k < rays; k++) {
@@ -896,10 +929,14 @@
         }
       }
 
-      // Ondas pesadas en el blindex (soporta flag rp.heavy del Bloque 3)
-      for (const rp of wallRipples) {
+      // Ondas pesadas en el blindex (con auto-limpieza para evitar ondas colgadas titilando)
+      for (let ri = wallRipples.length - 1; ri >= 0; ri--) {
+        const rp = wallRipples[ri];
+        if (!rp || !(rp.life > 0.01) || !(rp.maxLife > 0)) { wallRipples.splice(ri, 1); continue; }
+        rp._seenFrames = (rp._seenFrames || 0) + 1;
+        if (rp._seenFrames > 90) { wallRipples.splice(ri, 1); continue; }
         const pr = P(rp.x, rp.y, rp.z); if (!pr) continue;
-        const a = Math.max(0, rp.life / rp.maxLife);
+        const a = Math.max(0, Math.min(1, rp.life / rp.maxLife));
         const prog = 1 - a;
         const mult = rp.heavy ? 1.42 : 1.0;
         const sx = rp.side === 'back' ? 1 : 0.48;
@@ -995,6 +1032,18 @@
       if (goingBack) {
         const tWall = Math.max(0.02, (C.WALL_Z - ball.z) / ball.vz);
         if (tWall > 1.6) return;
+        const rebY = Math.max(0.55, Math.min(2.6, ball.y + ball.vy * tWall - 0.5 * 14.8 * tWall * tWall));
+        const ghostP = this.cam.project(ball.x + ball.vx * tWall, rebY, C.WALL_Z - 1.35, W, H);
+        if (ghostP) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = '#00f3ff';
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = 2.0;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.arc(ghostP.x, ghostP.y, Math.max(7, ghostP.scale * 0.16), 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
         targetX = Math.max(-C.HW + 0.5, Math.min(C.HW - 0.5, ball.x + ball.vx * tWall));
       }
 
@@ -1355,7 +1404,8 @@
         const easeHip = 1 - Math.pow(1 - Math.min(1, sProg * 1.65), 2.6);
         const easeChest = 1 - Math.pow(1 - Math.max(0, Math.min(1, (sProg - 0.05) * 1.48)), 2.4);
         const baseTorque = st.swingStyle === 'fighter' ? 1.08 : (st.swingStyle === 'wall' ? 0.78 : (st.swingStyle === 'psychic' ? 0.82 : 0.96));
-        const torque = baseTorque * (rig.activePowerFactor || 1.0);
+        const isNetVolley = (isHero && (ent.z || 10) < 6.4 && pose !== 'AERIAL_SMASH' && !isContrapared);
+        const torque = baseTorque * (isNetVolley ? 0.62 : (rig.activePowerFactor || 1.0));
         wantHipYaw = (-0.48 * torque + easeHip * 1.02 * torque) * sSign;
         wantChestYaw = (-0.82 * torque + easeChest * 1.68 * torque) * sSign;
         wantLean = (pose === 'HIT_LOW' ? 0.44 : 0.25) + rig.reachMag * 0.16;
@@ -1388,13 +1438,49 @@
           wantSquat = Math.min(0.78, st.idleSquat) - Math.min(0.06, spd * 0.005) - rig.brakeDip * 0.08;
         }
       } else if (ent._emote === 'celebrate' && (ent._emoteT || 0) > 0) {
-        // Festejo entre puntos: pecho abierto, leve salto de puño
-        wantHipYaw = 0; wantChestYaw = 0; wantLean = -0.10;
-        wantSquat = st.idleSquat + 0.05 + Math.abs(Math.sin(time * 9)) * 0.03;
+        // Festejo único por personaje!
+        if (ent.id === 'fran') {
+          wantHipYaw = Math.sin(time * 3.5) * 0.12; wantChestYaw = 0; wantLean = -0.06;
+          wantSquat = st.idleSquat + 0.12 + Math.sin(time * 6) * 0.04; // Levitación zen
+        } else if (ent.id === 'cesar') {
+          wantHipYaw = 0; wantChestYaw = Math.sin(time * 10) * 0.14; wantLean = -0.18;
+          wantSquat = st.idleSquat + 0.06; // Pose marcial de poder
+        } else if (ent.id === 'randy') {
+          wantHipYaw = Math.sin(time * 16) * 0.25; wantChestYaw = -wantHipYaw * 0.6; wantLean = 0.05;
+          wantSquat = st.idleSquat + Math.abs(Math.sin(time * 14)) * 0.08; // Saltitos ágiles
+        } else if (ent.id === 'brock') {
+          wantHipYaw = Math.sin(time * 11) * 0.18; wantChestYaw = Math.cos(time * 11) * 0.15; wantLean = -0.08;
+          wantSquat = st.idleSquat + 0.04; // Ritmo de batería (Magic Drum)
+        } else if (ent.id === 'tongas') {
+          wantHipYaw = 0.22; wantChestYaw = -0.15; wantLean = -0.14;
+          wantSquat = st.idleSquat + 0.05; // Pose sobradora
+        } else {
+          // Poké: salto enérgico con puño arriba
+          wantHipYaw = 0; wantChestYaw = Math.sin(time * 12) * 0.12; wantLean = -0.12;
+          wantSquat = st.idleSquat + 0.06 + Math.abs(Math.sin(time * 11)) * 0.07;
+        }
       } else if (ent._emote === 'frustrated' && (ent._emoteT || 0) > 0) {
-        // Frustración entre puntos: torso inclinado apoyando manos en las rodillas
-        wantHipYaw = 0; wantChestYaw = 0; wantLean = 0.56;
-        wantSquat = st.idleSquat - 0.12;
+        // Frustración única por personaje!
+        if (ent.id === 'cesar') {
+          wantHipYaw = -0.15; wantChestYaw = 0.20; wantLean = 0.42;
+          wantSquat = st.idleSquat - 0.10 + Math.abs(Math.sin(time * 14)) * 0.03; // Golpea el aire con bronca
+        } else if (ent.id === 'fran') {
+          wantHipYaw = Math.sin(time * 8) * 0.10; wantChestYaw = 0; wantLean = 0.18;
+          wantSquat = st.idleSquat - 0.04; // Se agarra las sienes
+        } else if (ent.id === 'randy') {
+          wantHipYaw = Math.sin(time * 18) * 0.22; wantChestYaw = 0; wantLean = 0.25;
+          wantSquat = st.idleSquat - 0.06; // Impaciente moviendo los pies
+        } else if (ent.id === 'brock') {
+          wantHipYaw = 0; wantChestYaw = 0; wantLean = 0.48;
+          wantSquat = st.idleSquat - 0.14; // Se desploma apoyado en la paleta
+        } else if (ent.id === 'tongas') {
+          wantHipYaw = 0; wantChestYaw = Math.sin(time * 22) * 0.16; wantLean = 0.30;
+          wantSquat = st.idleSquat - 0.09; // Temblor de furia
+        } else {
+          // Poké: manos en las rodillas negando con la cabeza
+          wantHipYaw = 0; wantChestYaw = Math.sin(time * 9) * 0.12; wantLean = 0.54;
+          wantSquat = st.idleSquat - 0.11;
+        }
       } else if (isSaiyan) {
         wantHipYaw = 0; wantChestYaw = 0; wantLean = 0.32; wantSquat = 0.68 - Math.abs(Math.sin(time * 9.0)) * 0.02;
       } else {
@@ -1542,14 +1628,52 @@
       if (isChestBlast) {
         rHandLoc = { x: 0.44, y: shY + 0.10, z: -0.30 }; lHandLoc = { x: -0.44, y: shY + 0.10, z: -0.30 }; padDirLoc = { x: 0.5, y: 0.7, z: -0.5 };
       } else if (ent._emote === 'celebrate' && (ent._emoteT || 0) > 0) {
-        const pump = Math.sin(time * 12) * 0.08;
-        rHandLoc = { x: 0.32, y: shY + (0.36 + pump) * hS, z: -0.18 };
-        lHandLoc = { x: -0.34, y: shY + (0.28 - pump) * hS, z: -0.18 };
-        padDirLoc = { x: 0.12, y: 0.96, z: -0.22 };
+        const pump = Math.sin(time * 12) * 0.10;
+        if (ent.id === 'brock') {
+          // Air-drumming de victoria!
+          const dL = Math.sin(time * 18) * 0.16, dR = Math.cos(time * 18) * 0.16;
+          rHandLoc = { x: 0.34, y: shY - 0.06 * hS + dR, z: -0.36 };
+          lHandLoc = { x: -0.34, y: shY - 0.06 * hS + dL, z: -0.36 };
+          padDirLoc = { x: 0.1, y: 0.4 + dR, z: -0.85 };
+        } else if (ent.id === 'cesar') {
+          // Doble flexión marcial de fuerza!
+          rHandLoc = { x: 0.44, y: shY + 0.18 * hS, z: -0.14 };
+          lHandLoc = { x: -0.44, y: shY + 0.18 * hS, z: -0.14 };
+          padDirLoc = { x: 0.25, y: 0.92, z: -0.20 };
+        } else if (ent.id === 'fran') {
+          // Meditación psíquica con manos abiertas
+          rHandLoc = { x: 0.38, y: shY - 0.04 * hS + Math.sin(time * 6) * 0.05, z: -0.22 };
+          lHandLoc = { x: -0.38, y: shY - 0.04 * hS + Math.sin(time * 6) * 0.05, z: -0.22 };
+          padDirLoc = { x: 0.0, y: 0.95, z: -0.25 };
+        } else if (ent.id === 'randy') {
+          // Shadow-boxing ágil
+          const jab = Math.sin(time * 20) * 0.18;
+          rHandLoc = { x: 0.30, y: shY + 0.14 * hS, z: -0.24 - Math.max(0, jab) };
+          lHandLoc = { x: -0.30, y: shY + 0.14 * hS, z: -0.24 - Math.max(0, -jab) };
+          padDirLoc = { x: 0.15, y: 0.85, z: -0.45 };
+        } else {
+          // Poké y Tongas: puño en alto festejando
+          rHandLoc = { x: 0.32, y: shY + (0.38 + pump) * hS, z: -0.18 };
+          lHandLoc = { x: -0.34, y: shY + (0.26 - pump) * hS, z: -0.18 };
+          padDirLoc = { x: 0.12, y: 0.96, z: -0.22 };
+        }
       } else if (ent._emote === 'frustrated' && (ent._emoteT || 0) > 0) {
-        rHandLoc = { x: 0.24, y: pelvisY - 0.14 * hS, z: -0.32 };
-        lHandLoc = { x: -0.24, y: pelvisY - 0.14 * hS, z: -0.32 };
-        padDirLoc = { x: 0.20, y: -0.78, z: -0.58 };
+        if (ent.id === 'fran') {
+          // Manos a la cabeza / sienes
+          rHandLoc = { x: 0.24, y: shY + 0.26 * hS, z: -0.12 };
+          lHandLoc = { x: -0.24, y: shY + 0.26 * hS, z: -0.12 };
+          padDirLoc = { x: 0.3, y: 0.5, z: -0.7 };
+        } else if (ent.id === 'cesar') {
+          // Sacude la paleta hacia abajo con rabia
+          const slam = Math.abs(Math.sin(time * 14)) * 0.18;
+          rHandLoc = { x: 0.32, y: pelvisY - (0.04 + slam) * hS, z: -0.30 };
+          lHandLoc = { x: -0.32, y: pelvisY + 0.05 * hS, z: -0.22 };
+          padDirLoc = { x: 0.1, y: -0.92, z: -0.35 };
+        } else {
+          rHandLoc = { x: 0.24, y: pelvisY - 0.14 * hS, z: -0.32 };
+          lHandLoc = { x: -0.24, y: pelvisY - 0.14 * hS, z: -0.32 };
+          padDirLoc = { x: 0.20, y: -0.78, z: -0.58 };
+        }
       } else if (isContrapared) {
         // Barrido ascendente hacia el vidrio trasero (contrapared argentina)
         const cpEase = Math.min(1, sProg * 1.4);
@@ -1905,7 +2029,25 @@
         if (bp) addPart(bp.depth, () => this.drawBallBody3D(ctx, attachedBall.ball, attachedBall.decoys || [], W, H, time, attachedBall.opts || {}));
       }
 
-      if (P.lAnkle && P.lToe) addPart((P.lAnkle.depth + P.lToe.depth) * 0.5, () => drawSneaker3D(ctx, P.lAnkle, P.lToe, P.lAnkle.scale * lW, v, olW, d.lFootPivot));
+      if (P.lAnkle && P.lToe) addPart((P.lAnkle.depth + P.lToe.depth) * 0.5 + 0.01, () => {
+        const lpG = proj({ x: d.lAnkle.x, y: 0.02, z: d.lAnkle.z });
+        if (lpG) {
+          const liftL = Math.max(0, d.lAnkle.y - 0.12);
+          ctx.save(); ctx.fillStyle = `rgba(3, 8, 22, ${Math.max(0.18, 0.58 - liftL * 0.45).toFixed(2)})`;
+          ctx.beginPath(); ctx.ellipse(lpG.x, lpG.y, Math.max(5, lpG.scale * 0.16), Math.max(2.5, lpG.scale * 0.06), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+        drawSneaker3D(ctx, P.lAnkle, P.lToe, P.lAnkle.scale * lW, v, olW, d.lFootPivot);
+      });
+      if (P.rAnkle && P.rToe) addPart((P.rAnkle.depth + P.rToe.depth) * 0.5 + 0.01, () => {
+        const rpG = proj({ x: d.rAnkle.x, y: 0.02, z: d.rAnkle.z });
+        if (rpG) {
+          const liftR = Math.max(0, d.rAnkle.y - 0.12);
+          ctx.save(); ctx.fillStyle = `rgba(3, 8, 22, ${Math.max(0.18, 0.58 - liftR * 0.45).toFixed(2)})`;
+          ctx.beginPath(); ctx.ellipse(rpG.x, rpG.y, Math.max(5, rpG.scale * 0.16), Math.max(2.5, rpG.scale * 0.06), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+        drawSneaker3D(ctx, P.rAnkle, P.rToe, P.rAnkle.scale * lW, v, olW, d.rFootPivot);
+      });
+      if (false)
       if (P.rAnkle && P.rToe) addPart((P.rAnkle.depth + P.rToe.depth) * 0.5, () => drawSneaker3D(ctx, P.rAnkle, P.rToe, P.rAnkle.scale * lW, v, olW, d.rFootPivot));
 
       const addLeg = (hipP, kneeP, ankleP) => {
@@ -2390,16 +2532,41 @@
 
           if (pts.length >= 6) {
             ctx.save();
+            // CANTO 3D EXTRUIDO DE LA PALETA (3 capas desplazadas para dar grosor real de carbono!)
+            const edgeDx = (ent.swingSide || 1) * Math.max(2.2, P.padCenter.scale * 0.044);
+            const edgeDy = Math.max(1.8, P.padCenter.scale * 0.032);
+            const rimVibX = (ent._rimShakeT > 0) ? Math.sin(time * 95) * 4.5 : 0;
+            for (let layer = 2; layer >= 1; layer--) {
+              ctx.beginPath();
+              pts.forEach((pt, idx) => {
+                const lx = pt.x + edgeDx * (layer * 0.65) + rimVibX, ly = pt.y + edgeDy * (layer * 0.65);
+                if (idx === 0) ctx.moveTo(lx, ly); else ctx.lineTo(lx, ly);
+              });
+              ctx.closePath();
+              ctx.fillStyle = layer === 2 ? '#090b10' : rimCol;
+              ctx.fill();
+              ctx.strokeStyle = '#090b10'; ctx.lineWidth = Math.max(2.0, P.padCenter.scale * 0.048); ctx.stroke();
+            }
             ctx.beginPath();
-            pts.forEach((pt, idx) => { if (idx === 0) ctx.moveTo(pt.x + 1.4, pt.y + 1.6); else ctx.lineTo(pt.x + 1.4, pt.y + 1.6); });
-            ctx.closePath();
-            ctx.fillStyle = '#090b10'; ctx.fill();
-            ctx.strokeStyle = '#090b10'; ctx.lineWidth = Math.max(2.6, P.padCenter.scale * 0.062); ctx.stroke();
-
-            ctx.beginPath();
-            pts.forEach((pt, idx) => { if (idx === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+            pts.forEach((pt, idx) => { if (idx === 0) ctx.moveTo(pt.x + rimVibX, pt.y); else ctx.lineTo(pt.x + rimVibX, pt.y); });
             ctx.closePath();
             ctx.fillStyle = '#182032'; ctx.fill();
+            // Chispa anime procedural de "CAÑA" en el borde del marco!
+            if (ent._rimShakeT > 0) {
+              const sx = P.padCenter.x + edgeDx * 1.5, sy = P.padCenter.y;
+              const sr = Math.max(14, P.padCenter.scale * 0.30);
+              ctx.save(); ctx.globalCompositeOperation = 'lighter';
+              ctx.fillStyle = '#ffea00'; ctx.strokeStyle = '#f97316'; ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              for (let k = 0; k < 12; k++) {
+                const a = (Math.PI * k) / 6 + time * 14, r = k % 2 === 0 ? sr : sr * 0.28;
+                if (k === 0) ctx.moveTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+                else ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+              }
+              ctx.closePath(); ctx.fill(); ctx.stroke();
+              drawStar4(ctx, sx, sy, sr * 0.72, '#ffffff');
+              ctx.restore();
+            }
             ctx.strokeStyle = '#090b10'; ctx.lineWidth = Math.max(2.6, P.padCenter.scale * 0.066); ctx.stroke();
             ctx.strokeStyle = rimCol; ctx.lineWidth = Math.max(1.5, P.padCenter.scale * 0.036); ctx.stroke();
 
@@ -2517,11 +2684,326 @@
       ctx.restore();
     }
 
+
+    drawEpicPowerVFX3D(ctx, list, W, H, time) {
+      if (!list || !list.length) return;
+      const P = (x, y, z) => this.cam.project(x, y, z, W, H);
+      const lwS = Math.max(0.65, H / 700);
+
+      for (const fx of list) {
+        const a = Math.max(0, Math.min(1, fx.life / fx.maxLife));
+        const prog = 1 - a;
+
+        // 0) TONGAS: SOL PERDIDO (SOL NEGRO COLOSAL PROCEDURAL CON CORONA VIOLETA/CARMESÍ ANIMADA)
+        if (fx.type === 'eclipseSun') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = (p.scale / 54);
+          const grow = Math.min(1, prog * 2.1);
+          const rad = Math.max(46, sc * (fx.r || 5.2) * 46 * grow);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.globalAlpha = Math.min(1, a * 2.5);
+          // Halo exterior de eclipse oscuro + corona flamígera violeta/carmesí
+          ctx.globalCompositeOperation = 'lighter';
+          const cg = ctx.createRadialGradient(0, 0, rad * 0.52, 0, 0, rad * 1.65);
+          cg.addColorStop(0, 'rgba(255, 240, 245, 0.95)');
+          cg.addColorStop(0.28, 'rgba(225, 29, 72, 0.85)');
+          cg.addColorStop(0.58, 'rgba(147, 51, 234, 0.62)');
+          cg.addColorStop(1, 'rgba(10, 2, 24, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath(); ctx.arc(0, 0, rad * 1.65, 0, Math.PI * 2); ctx.fill();
+          // Llamaradas giratorias de corona
+          for (let f = 0; f < 18; f++) {
+            const fa = (Math.PI * 2 * f) / 18 + time * (f % 2 === 0 ? 1.1 : -0.8);
+            const flen = rad * (1.15 + Math.sin(time * 9 + f * 2.1) * 0.28);
+            ctx.fillStyle = f % 2 === 0 ? 'rgba(225, 29, 72, 0.65)' : 'rgba(168, 85, 247, 0.65)';
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(fa - 0.14) * rad * 0.72, Math.sin(fa - 0.14) * rad * 0.72);
+            ctx.lineTo(Math.cos(fa) * flen, Math.sin(fa) * flen);
+            ctx.lineTo(Math.cos(fa + 0.14) * rad * 0.72, Math.sin(fa + 0.14) * rad * 0.72);
+            ctx.closePath(); ctx.fill();
+          }
+          // Anillo orbital oscuro alrededor del sol
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.82)'; ctx.lineWidth = 4.5 * lwS;
+          ctx.beginPath(); ctx.ellipse(0, 0, rad * 1.75, rad * 0.42, -0.18 + Math.sin(time * 2) * 0.08, 0, Math.PI * 2); ctx.stroke();
+          // Núcleo negro absoluto del Sol Perdido con borde incandescente
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#030108';
+          ctx.strokeStyle = '#fff1f2'; ctx.lineWidth = 4.2 * lwS;
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.72, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2.2 * lwS;
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.66, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        // 0B) CAÑA (CHISPA DE IMPACTO EN EL BORDE DE LA PALETA)
+        else if (fx.type === 'rimSpark') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const rad = Math.max(14, (p.scale / 54) * (22 + prog * 28));
+          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+          ctx.fillStyle = '#ffea00';
+          ctx.beginPath();
+          for (let k = 0; k < 12; k++) {
+            const ang = (Math.PI * k) / 6 + prog * 2.5, rr = k % 2 === 0 ? rad : rad * 0.26;
+            if (k === 0) ctx.moveTo(p.x + Math.cos(ang) * rr, p.y + Math.sin(ang) * rr);
+            else ctx.lineTo(p.x + Math.cos(ang) * rr, p.y + Math.sin(ang) * rr);
+          }
+          ctx.closePath(); ctx.fill();
+          drawStar4(ctx, p.x, p.y, rad * 0.75, '#ffffff');
+          ctx.restore();
+        }
+        // 0C) TONGAS: MEDIALUNA / PANADERO DESENCARAMAMELO (VÓRTICE DORADO CARAMELIZADO + MEDIALUNA BRILLANTE)
+        else if (fx.type === 'panaderoVortex') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = p.scale / 54;
+          const rad = Math.max(32, sc * (38 + prog * 115));
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(1, a * 2.0);
+          // Espiral de caramelo dorado y crema
+          for (let ring = 0; ring < 3; ring++) {
+            const rr = rad * (1 - ring * 0.24);
+            ctx.strokeStyle = ring === 0 ? '#f59e0b' : (ring === 1 ? '#fde047' : '#fb923c');
+            ctx.lineWidth = (5.0 - ring * 1.1) * lwS;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rr, rr * 0.44, time * 5 + ring, 0, Math.PI * 1.65);
+            ctx.stroke();
+          }
+          // Silueta de medialuna luminosa en el centro
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.rotate(Math.sin(time * 8) * 0.25);
+          ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 3.0 * lwS;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.42, Math.PI * 0.15, Math.PI * 1.85);
+          ctx.arc(rad * 0.16, 0, rad * 0.30, Math.PI * 1.75, Math.PI * 0.25, true);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        // 0D) TONGAS: SIEMPRE MOTORIZADO (ANILLOS TURBO CARMESÍ + CHISPAS DE ESCAPE)
+        else if (fx.type === 'motorBoost') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = p.scale / 54;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let r = 0; r < 4; r++) {
+            const rp = Math.min(1, prog * 1.5 - r * 0.14);
+            if (rp <= 0) continue;
+            const pR = P(fx.x, fx.y, fx.z + rp * 6.5);
+            if (!pR) continue;
+            const rr = Math.max(16, (pR.scale / 54) * (24 + rp * 115));
+            ctx.strokeStyle = r % 2 === 0 ? '#ef4444' : '#ffea00';
+            ctx.globalAlpha = (1 - rp) * 0.92;
+            ctx.lineWidth = (6.2 - r * 1.1) * lwS;
+            ctx.beginPath(); ctx.ellipse(pR.x, pR.y, rr, rr * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 0E) TONGAS: SOLO SPINETIANO (ONDAS ACÚSTICAS VIOLETAS / ROSA + CUERDAS VIBRANTES)
+        else if (fx.type === 'spinetianoWaves') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = p.scale / 54;
+          const rad = Math.max(30, sc * (32 + prog * 140));
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.globalCompositeOperation = 'lighter';
+          for (let w = 0; w < 4; w++) {
+            const wr = rad * (1 - w * 0.20);
+            ctx.strokeStyle = w % 2 === 0 ? '#c084fc' : '#f472b6';
+            ctx.globalAlpha = a * (0.9 - w * 0.18);
+            ctx.lineWidth = (3.8 - w * 0.6) * lwS;
+            ctx.beginPath();
+            for (let s = 0; s <= 24; s++) {
+              const ang = (Math.PI * 2 * s) / 24;
+              const amp = Math.sin(ang * 6 + time * 18 + w) * (7 * lwS);
+              const px = Math.cos(ang) * (wr + amp), py = Math.sin(ang) * (wr * 0.65 + amp * 0.6);
+              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath(); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 1) FRAN: PORTAL DIMENSIONAL 3D GIRATORIO (VIOLETA / CIAN)
+        else if (fx.type === 'portal') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = (p.scale / 54);
+          const rad = Math.max(12, sc * (fx.r || 1.15) * 42 * (0.4 + Math.min(1, prog * 4) * 0.6));
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.globalCompositeOperation = 'lighter';
+          // Núcleo oscuro-violeta con halo neón
+          const g = ctx.createRadialGradient(0, 0, rad * 0.1, 0, 0, rad * 1.45);
+          g.addColorStop(0, `rgba(255,255,255,${(a * 0.9).toFixed(2)})`);
+          g.addColorStop(0.35, `rgba(192,132,252,${(a * 0.85).toFixed(2)})`);
+          g.addColorStop(0.70, `rgba(0,243,255,${(a * 0.48).toFixed(2)})`);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.ellipse(0, 0, rad * 1.45, rad * 1.15, 0, 0, Math.PI * 2); ctx.fill();
+          // Anillos giratorios rúnicos
+          ctx.strokeStyle = fx.col || '#c084fc';
+          ctx.globalAlpha = a * 0.95;
+          ctx.lineWidth = 3.2 * lwS;
+          ctx.setLineDash([8 * lwS, 5 * lwS]);
+          ctx.beginPath(); ctx.ellipse(0, 0, rad, rad * 0.78, time * 7 + (fx.seed || 0), 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = '#00f3ff';
+          ctx.lineWidth = 2.0 * lwS;
+          ctx.setLineDash([5 * lwS, 4 * lwS]);
+          ctx.beginPath(); ctx.ellipse(0, 0, rad * 0.65, rad * 0.50, -time * 10, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        // 2) FRAN: ONDA ESPACIO-TEMPORAL PSÍQUICA (SIN RAYITOS — PURA DISTORSIÓN ASTRAL)
+        else if (fx.type === 'warpRipple') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = p.scale / 54;
+          const baseR = Math.max(12, sc * (18 + prog * 115));
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.globalCompositeOperation = 'lighter';
+          // 3 ondas concéntricas suaves como agua en el espacio
+          for (let k = 0; k < 3; k++) {
+            const kr = baseR * (1 - k * 0.24);
+            if (kr <= 2) continue;
+            ctx.strokeStyle = k === 0 ? '#00f3ff' : '#c084fc';
+            ctx.globalAlpha = a * (0.85 - k * 0.22);
+            ctx.lineWidth = (3.0 - k * 0.7) * lwS;
+            ctx.beginPath(); ctx.ellipse(0, 0, kr, kr * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          // Destello en cruz astral al materializarse
+          if (prog < 0.45) {
+            const fa = (1 - prog / 0.45) * 0.95;
+            ctx.globalAlpha = fa;
+            drawStar4(ctx, 0, 0, baseR * 0.95, '#ffffff');
+          }
+          ctx.restore();
+        }
+        // 3) CÉSAR (LUCHA PURA): CONO SÓNICO DE AIRE COMPRIMIDO (BLANCO / CARMESÍ — CERO FUEGO)
+        else if (fx.type === 'cone') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let ring = 0; ring < 4; ring++) {
+            const rp = Math.min(1, prog * 1.45 - ring * 0.14);
+            if (rp <= 0) continue;
+            const pR = P(fx.x, fx.y, fx.z - rp * 7.5);
+            if (!pR) continue;
+            const rr = Math.max(14, (pR.scale / 54) * (26 + rp * 145));
+            ctx.strokeStyle = ring % 2 === 0 ? '#ffffff' : '#dc2626';
+            ctx.globalAlpha = (1 - rp) * 0.95;
+            ctx.lineWidth = (6.8 - ring * 1.1) * lwS;
+            ctx.beginPath(); ctx.ellipse(pR.x, pR.y, rr, rr * 0.66, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 4) CÉSAR (LUCHA PURA): ONDA DE CHOQUE CINÉTICA GIGANTE EN EL PIQUE (SIN FUEGO)
+        else if (fx.type === 'quakeDome') {
+          const p = P(fx.x, 0.08, fx.z); if (!p) continue;
+          const sc = (p.scale / 54);
+          const rx = Math.max(26, sc * (36 + prog * 225));
+          const ry = rx * 0.42;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          // Doble onda expansiva de presión blanca y carmesí en el piso
+          ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = a * 0.95; ctx.lineWidth = 5.5 * lwS;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = '#dc2626'; ctx.globalAlpha = a * 0.88; ctx.lineWidth = 4.0 * lwS;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * 0.72, ry * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+          // Domo de aire comprimido semiesférico (puro impacto marcial)
+          ctx.strokeStyle = '#f8fafc'; ctx.globalAlpha = a * 0.85; ctx.lineWidth = 3.8 * lwS;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * 0.86, rx * 0.65, 0, Math.PI, Math.PI * 2); ctx.stroke();
+          // Líneas de viento de impacto saliendo disparadas
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4 * lwS;
+          for (let k = 0; k < 10; k++) {
+            const ang = (Math.PI * 2 * k) / 10 + prog * 0.4;
+            ctx.beginPath();
+            ctx.moveTo(p.x + Math.cos(ang) * rx * 0.35, p.y + Math.sin(ang) * ry * 0.35);
+            ctx.lineTo(p.x + Math.cos(ang) * rx * 1.35, p.y + Math.sin(ang) * ry * 1.35 - prog * 36 * lwS);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 5) RANDY: TORNADO 3D DE HOJAS CORTANTES EN EL PIQUE
+        else if (fx.type === 'tornado') {
+          ctx.save();
+          for (let tier = 0; tier < 9; tier++) {
+            const u = tier / 8;
+            const ty = 0.12 + u * 3.4;
+            const sway = Math.sin(time * 14 + u * 5) * 0.22 * u;
+            const pt = P(fx.x + sway, ty, fx.z);
+            if (!pt) continue;
+            const sc = pt.scale / 54;
+            const rad = Math.max(12, sc * (22 + u * 92) * (0.65 + a * 0.5));
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = tier % 2 === 0 ? '#2ed573' : '#bef264';
+            ctx.globalAlpha = a * (0.85 - u * 0.25);
+            ctx.lineWidth = (3.4 - u * 1.4) * lwS;
+            ctx.beginPath();
+            ctx.ellipse(pt.x, pt.y, rad, rad * 0.32, 0, time * 12 + tier, time * 12 + tier + Math.PI * 1.45);
+            ctx.stroke();
+            // Hojas girando en cada nivel del embudo
+            const la = time * 16 + tier * 1.7;
+            const lx = pt.x + Math.cos(la) * rad * 1.12;
+            const ly = pt.y + Math.sin(la) * rad * 0.36;
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#2ed573'; ctx.strokeStyle = '#090b10'; ctx.lineWidth = 1.1;
+            ctx.beginPath(); ctx.ellipse(lx, ly, 6.5 * lwS, 2.8 * lwS, la, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // 6) BROCK: OLA TSUNAMI CRISTALINA TRANSLÚCIDA AL RAS DEL PISO (NO TAPA LA PELOTA!)
+        else if (fx.type === 'wave') {
+          const p = P(fx.x, 0.25, fx.z); if (!p) continue;
+          const sc = p.scale / 54;
+          const w = Math.max(76, sc * 310);
+          const h = Math.max(24, sc * 94);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          // Cuerpo translúcido turquesa (alpha 0.36 para ver siempre a Tongas y la pelota!)
+          const wg = ctx.createLinearGradient(0, -h, 0, h * 0.3);
+          wg.addColorStop(0, `rgba(224,242,254,${(a * 0.52).toFixed(2)})`);
+          wg.addColorStop(0.35, `rgba(0,229,255,${(a * 0.38).toFixed(2)})`);
+          wg.addColorStop(1, `rgba(2,132,199,${(a * 0.22).toFixed(2)})`);
+          ctx.fillStyle = wg;
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.5, h * 0.22);
+          ctx.quadraticCurveTo(-w * 0.28, -h * 1.15, 0, -h * 0.72);
+          ctx.quadraticCurveTo(w * 0.28, -h * 1.15, w * 0.5, h * 0.22);
+          ctx.closePath();
+          ctx.fill();
+          // Cresta de espuma blanca cómic
+          ctx.strokeStyle = `rgba(255,255,255,${(a * 0.90).toFixed(2)})`;
+          ctx.lineWidth = 3.2 * lwS;
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.46, -h * 0.10);
+          ctx.quadraticCurveTo(-w * 0.24, -h * 1.05, 0, -h * 0.65);
+          ctx.quadraticCurveTo(w * 0.24, -h * 1.05, w * 0.46, -h * 0.10);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 7) POKÉ: ESTALLIDO DE ESTRELLA HADA
+        else if (fx.type === 'starPop') {
+          const p = P(fx.x, fx.y, fx.z); if (!p) continue;
+          const sc = p.scale / 54;
+          const rad = Math.max(12, sc * (16 + prog * 72));
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = a;
+          drawStar4(ctx, p.x, p.y, rad, fx.col || '#ff77cc');
+          drawStar4(ctx, p.x, p.y, rad * 0.55, '#ffffff');
+          ctx.strokeStyle = '#ffea00'; ctx.lineWidth = 2.4 * lwS;
+          ctx.beginPath(); ctx.arc(p.x, p.y, rad * 0.85, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
     drawImpactRings3D(ctx, rings, W, H) {
       const lwS = Math.max(0.6, H / 700);
-      for (const rg of rings) {
+      for (let ri = rings.length - 1; ri >= 0; ri--) {
+        const rg = rings[ri];
+        if (!rg || !(rg.life > 0.01) || !(rg.maxLife > 0)) { rings.splice(ri, 1); continue; }
+        rg._seenFrames = (rg._seenFrames || 0) + 1;
+        if (rg._seenFrames > 75) { rings.splice(ri, 1); continue; }
         const p = this.cam.project(rg.x, rg.y, rg.z, W, H); if (!p) continue;
-        const a = Math.max(0, rg.life / rg.maxLife);
+        const a = Math.max(0, Math.min(1, rg.life / rg.maxLife));
         const sc = p.scale / 54;
         const rad = ((1 - a) * (rg.big ? 132 : 74) + 12) * sc;
 
@@ -2682,7 +3164,8 @@
       const speedStretch = !ball.held && spd > 18 ? Math.min(1.28, 1 + (spd - 18) * 0.012) : 1;
       const clingSquash = ball.clingT > 0 ? 1.54 : (ball.squashT > 0 ? 1 + (ball.squashT / 0.14) * 0.38 : speedStretch);
 
-      ctx.save(); ctx.translate(bp.x, bp.y); ctx.scale(clingSquash, 1 / Math.sqrt(clingSquash));
+      const bounceSq = (ball.squashT > 0) ? (1 + ball.squashT * 2.8) : clingSquash;
+      ctx.save(); ctx.translate(bp.x, bp.y); ctx.scale(bounceSq, 1 / Math.sqrt(bounceSq));
       ctx.fillStyle = '#dcf93c'; ctx.strokeStyle = '#090b10'; ctx.lineWidth = 1.45;
       ctx.beginPath(); ctx.arc(0, 0, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.45)';
@@ -2691,6 +3174,72 @@
       const spinRot = time * (8 + Math.abs(ball.spinX || 0) * 1.4);
       ctx.beginPath(); ctx.arc(0, 0, br * 0.62, spinRot, spinRot + Math.PI * 0.85); ctx.stroke();
 
+      // Efectos épicos en vuelo alrededor de la pelota (5 Poderes)
+      if (!ball.held && ball.element === 'grass') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#2ed573'; ctx.lineWidth = 2.2; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.ellipse(0, 0, br * 2.6, br * 1.5, time * 14, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+        for (let lf = 0; lf < 6; lf++) {
+          const la = time * 20 + lf * (Math.PI / 3);
+          const lx = Math.cos(la) * br * 2.5, ly = Math.sin(la) * br * 1.5;
+          ctx.fillStyle = lf % 2 === 0 ? '#2ed573' : '#bef264';
+          ctx.strokeStyle = '#090b10'; ctx.lineWidth = 1.0;
+          ctx.beginPath(); ctx.ellipse(lx, ly, br * 0.78, br * 0.34, la, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      } else if (!ball.held && ball.element === 'water') {
+        ctx.save(); ctx.globalAlpha = 0.52;
+        ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, br * 2.1, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, br * 1.55, time * 10, time * 10 + Math.PI * 1.2); ctx.stroke();
+        ctx.restore();
+      } else if (!ball.held && ball.element === 'fighting') {
+        // Impacto Lucha Pura de César: anillos sónicos blancos/carmesí de aire comprimido (CERO fuego!)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.8; ctx.globalAlpha = 0.92;
+        ctx.beginPath(); ctx.ellipse(0, 0, br * 2.9, br * 1.35, -time * 10, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2.4; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.arc(0, 0, br * 2.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (!ball.held && ball.element === 'psychic') {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, br * 2.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#00f3ff'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(0, 0, br * 2.7, br * 1.1, time * 12, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      // Fresnel en el blindex: si la pelota está a < 3.5m de un vidrio lateral, ilumina el borde
+      if (!ball.held && (C.HW - Math.abs(ball.x)) < 3.5) {
+        const sx = ball.x < 0 ? -C.HW : C.HW;
+        const fProx = 1 - (C.HW - Math.abs(ball.x)) / 3.5;
+        const pTop = this.cam.project(sx, 2.8, ball.z, W, H);
+        const pBot = this.cam.project(sx, 0, ball.z, W, H);
+        if (pTop && pBot) {
+          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = elemTrailCol || '#00f3ff';
+          ctx.globalAlpha = fProx * 0.55;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Fiebre de Rally (Momentum): chispa dorada alrededor de la pelota a partir de 7 golpes seguidos!
+      if (!ball.held && window.game && (window.game.rally || 0) >= 7) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#ffea00';
+        ctx.globalAlpha = 0.55 + 0.30 * Math.sin(time * 24);
+        ctx.lineWidth = 2.0;
+        ctx.beginPath(); ctx.arc(0, 0, br * 1.65, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
       // Anillo de choque sónico cuando la pelota viaja a > 24 m/s
       if (!ball.held && spd > 24) {
         ctx.globalCompositeOperation = 'lighter';

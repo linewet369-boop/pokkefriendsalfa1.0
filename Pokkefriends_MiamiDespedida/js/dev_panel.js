@@ -134,11 +134,14 @@
   }, true);
 
   // =========================================================================
-  // 1) BLOQUEO DE F-KEYS SUELTAS (PERMITIENDO [F2] ESTUDIO, [F7] PIXEL/HD, [F8] ESTADIO, [F9] DEV Y [T] TUTORIAL)
+  // 1) BLOQUEO DE F-KEYS SUELTAS (SOLO [F2] DEV Y [T] TUTORIAL)
   // =========================================================================
-  const BLOCKED_FKEYS = new Set(['F3', 'F4', 'F6', 'F10', 'F11']);
+  const BLOCKED_FKEYS = new Set(['F3', 'F4', 'F6', 'F11']); // F7 Pixel/HD, F8 Estadios y F9 Modo Dev libres
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F2') { return; }
+    if (e.code === 'F2') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      return;
+    }
     if (e.code === 'KeyT' && !e.repeat) {
       const tag = (e.target && e.target.tagName) || '';
       if (tag !== 'INPUT' && tag !== 'TEXTAREA') toggleTutorial();
@@ -181,6 +184,9 @@
 
   function isCourtCalloutCanvas(text, ctx, x, y) {
     if (!CFG.silenceCourtText) return false;
+    if (ctx && ctx._miamiAllowText) return false;
+    const rawCheck = String(text || '').trim();
+    if (/POKKE STREET PADEL|MIAMI PADEL ARENA|PUNTO ESPECTACULAR|POR TRES/i.test(rawCheck)) return false;
     const g = window.game;
     if (!g) return false;
     if ((g.cutIn && g.cutIn.timer > 0) || (g.clash && g.clash.active) || (g.cine && g.cine.active)) return false;
@@ -295,6 +301,35 @@
   const unlockMusic = () => { MUS.unlocked = true; };
   window.addEventListener('pointerdown', unlockMusic, { once: true });
   window.addEventListener('keydown', unlockMusic, { once: true });
+
+  // FIX SILENCIAR TOTAL: sincronizar botón 🔊 y tecla [M] con el reproductor de MP3
+  function syncGlobalMute(forceMuted) {
+    const isMuted = (typeof forceMuted === 'boolean') ? forceMuted : !!(window.sfx && window.sfx.muted);
+    if (isMuted) {
+      playSeqId++;
+      if (MUS.activeAudio) {
+        try { MUS.activeAudio.muted = true; MUS.activeAudio.pause(); } catch (_) {}
+      }
+      silenceAllOtherMusic(null);
+      MUS.mode = 'muted';
+      MUS.status = 'Silenciado [M]';
+      refreshStatus();
+    } else if (MUS.mode === 'muted') {
+      MUS.mode = 'idle';
+      if (MUS.activeAudio) {
+        try { MUS.activeAudio.muted = false; MUS.activeAudio.play().catch(() => {}); } catch (_) {}
+      }
+      MUS.status = 'Audio reactivado';
+      refreshStatus();
+    }
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && !e.repeat) setTimeout(() => syncGlobalMute(), 30);
+  });
+  window.addEventListener('DOMContentLoaded', () => {
+    const mb = document.getElementById('btn-mute');
+    if (mb) mb.addEventListener('click', () => setTimeout(() => syncGlobalMute(), 30));
+  });
 
   function muteEngineObject(eng, keepEl) {
     if (!eng || typeof eng !== 'object') return;
@@ -433,8 +468,7 @@
   function readPlayerScore(g) {
     if (!g) return 0;
     const vals = [
-      g.pScore,
-      g.playerScore, g.p1Score, g.heroScore,
+      g.pScore, g.playerScore, g.p1Score, g.heroScore,
       g.player && g.player.score,
       g.score && (typeof g.score === 'number' ? g.score : (g.score.player ?? g.score.p1 ?? g.score.hero)),
       g.scores && (g.scores.player ?? g.scores.p1 ?? g.scores.hero)
@@ -453,13 +487,24 @@
     if (!g || !MUS.unlocked) return;
     silenceAllOtherMusic(MUS.activeAudio);
     if (MUS.mode === 'muted') return;
+    // FIX PAUSA: si el juego está en pausa ([ESC]/[P]), pausar la música al instante y reanudar al volver!
+    if (g.paused) {
+      if (MUS.activeAudio && !MUS.activeAudio.paused) {
+        try { MUS.activeAudio.pause(); MUS._pausedByGame = true; } catch (_) {}
+      }
+      return;
+    } else if (MUS._pausedByGame) {
+      MUS._pausedByGame = false;
+      if (MUS.activeAudio && MUS.activeAudio.paused) {
+        try { MUS.activeAudio.play().catch(() => {}); } catch (_) {}
+      }
+    }
     if (!isMatchActive(g)) return;
 
     const boss = g.tongas || g.boss || g.enemy || g.rival || null;
     const score = readPlayerScore(g);
     const tongasClimax = !!(
       score >= 11 ||
-      g.phase >= 3 ||
       g.climaxDuel ||
       (boss && (boss.phase >= 3 || boss.isDark || boss.eclipse))
     );
@@ -518,38 +563,40 @@
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
           <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;">
-            <div style="color:#38bdf8;font-weight:800;font-size:13px;">W A S D / FLECHAS</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">Corré en 8 direcciones y apuntá tus tiros (<b>A/D</b> esquinas, <b>W</b> fondo, <b>S</b> dejada/contrapared).</div>
+            <div style="color:#38bdf8;font-weight:800;font-size:13px;">W A S D</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">Moverte por la pista y perfilarte antes del pique.</div>
           </div>
           <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;">
             <div style="color:#fde047;font-weight:800;font-size:13px;">ESPACIO / CLICK IZQ</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Topspin / Saque.</b> Mantenelo para cargar potencia (y machacá en Choques de Poderes).</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Drive / Revés Topspin.</b> Mantenelo para cargar potencia.</div>
           </div>
           <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;">
-            <div style="color:#c084fc;font-weight:800;font-size:13px;">C (CORTADA) · Q (GLOBO)</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>C</b> tira Cortada / Víbora baja al piso; <b>Q</b> tira Globo alto por encima de Tongas.</div>
+            <div style="color:#c084fc;font-weight:800;font-size:13px;">E / CLICK DERECHO</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Poder Único</b> (50%) u <b>Overdrive / Ascensión</b> (100%).</div>
+          </div>
+          <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;">
+            <div style="color:#4ade80;font-weight:800;font-size:13px;">C (Cortada) · Q (Globo) · SHIFT</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">Cortada/víbora, globito alto y maniobra especial (plancha/barrida/bloqueo/blink).</div>
           </div>
           <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(253,224,71,0.35);border-radius:10px;padding:10px 12px;">
-            <div style="color:#fde047;font-weight:800;font-size:13px;">S + GOLPE ATRÁS (Fondo)</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Contrapared:</b> si la bola te pasa pegado al blindex trasero, girás y la reventás contra tu cristal.</div>
+            <div style="color:#fde047;font-weight:800;font-size:13px;">S + GOLPE (Fondo)</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Contrapared:</b> si la bola te pasa pegado al blindex, girás y la reventás contra tu cristal.</div>
           </div>
           <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(244,63,94,0.35);border-radius:10px;padding:10px 12px;">
-            <div style="color:#fb7185;font-weight:800;font-size:13px;">E / CLICK DER</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Poder / Overdrive:</b> al 50% lanza tu Poder Único; al 100% desata <b>Overdrive</b> (y choca Rompe-Cristales / Ascensión).</div>
-          </div>
-          <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;">
-            <div style="color:#4ade80;font-weight:800;font-size:13px;">SHIFT</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Maniobra / Teleport:</b> plancha ágil, barrida, paso astral, impulso o bloqueo según tu Pokkefriend.</div>
+            <div style="color:#fb7185;font-weight:800;font-size:13px;">[F8] Estadios · [F7] Pixel/HD</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">Cambiá de estadio en vivo (Miami / Callejera / Cósmico) o alterná modo visual.</div>
           </div>
         </div>
 
         <div style="background:rgba(2,132,199,0.14);border-left:3px solid #38bdf8;border-radius:6px;padding:8px 11px;font-size:12.5px;color:#e0f2fe;margin-bottom:14px;">
-          <b>Tip de pádel:</b> dejá picar la pelota, aprovechá el rebote en tu cristal trasero y atacala alta hacia adelante para meter <b>La Bajadita</b>, o sacala <b>¡POR TRES!</b> por encima de la reja.
+          <b>Tip de pádel:</b> dejá picar la pelota, aprovechá el rebote en tu cristal trasero y atacala alta hacia adelante para meter <b>La Bajadita</b>.
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-          <span style="font-size:12.5px;color:#94a3b8;">Reabrir cuando quieras con <b>[T]</b> o <b>?</b> · Cambiar Estadio <b>[F8]</b></span>
-          <button id="tut-go" style="background:linear-gradient(90deg,#0284c7,#38bdf8);color:#061020;border:none;border-radius:9px;padding:9px 22px;font-weight:900;font-size:14px;cursor:pointer;letter-spacing:0.6px;">¡ENTENDIDO!</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:#94a3b8;cursor:pointer;">
+            <input id="tut-hide" type="checkbox" style="accent-color:#38bdf8;"> No mostrar al iniciar (reabrir con [T])
+          </label>
+          <button id="tut-go" style="background:linear-gradient(90deg,#0284c7,#38bdf8);color:#061020;border:none;border-radius:9px;padding:9px 22px;font-weight:900;font-size:14px;cursor:pointer;letter-spacing:0.6px;">¡A JUGAR!</button>
         </div>
       </div>
     `;
@@ -567,7 +614,7 @@
 
     const helpBtn = document.createElement('button');
     helpBtn.textContent = '?';
-    helpBtn.title = 'Guía de Controles [T]';
+    helpBtn.title = 'Guía de controles [T]';
     helpBtn.style.cssText = 'position:fixed;left:12px;bottom:12px;width:26px;height:26px;border-radius:50%;background:rgba(8,14,32,0.72);color:#94a3b8;border:1px solid rgba(56,189,248,0.35);font-weight:800;font-size:13px;cursor:pointer;z-index:99980;opacity:0.68;';
     helpBtn.onmouseenter = () => { helpBtn.style.opacity = '1'; helpBtn.style.color = '#ffffff'; };
     helpBtn.onmouseleave = () => { helpBtn.style.opacity = '0.68'; helpBtn.style.color = '#94a3b8'; };
@@ -686,7 +733,7 @@
       <div style="background:rgba(15,23,42,0.85);padding:10px;border-radius:9px;border:1px solid rgba(56,189,248,0.25);margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <span style="font-size:12px;font-weight:800;color:#fde047;">VISOR RÁPIDO</span>
-          <a href="studio.html" target="_blank" style="background:#7c3aed;color:#fff;text-decoration:none;border-radius:5px;padding:3px 9px;font-size:11.5px;font-weight:800;">↗ Abrir Laboratorio 360°</a>
+          <span style="font-size:11px;color:#38bdf8;font-weight:700;">Motor 2.5D Cómic 60 FPS</span>
         </div>
         <div style="display:flex;gap:6px;margin-bottom:6px;">
           <select id="st-char" style="flex:1;background:#090f20;color:#fff;border:1px solid #334155;border-radius:5px;padding:4px;font-weight:700;">
@@ -786,7 +833,7 @@
     return el;
   }
 
-  function togglePanel(force) { return;
+  function togglePanel(force) {
     const el = buildPanel();
     const open = (typeof force === 'boolean') ? force : (el.style.display === 'none');
     el.style.display = open ? 'block' : 'none';
@@ -800,11 +847,11 @@
   }
 
   window.addEventListener('DOMContentLoaded', () => {
-    buildTutorial();
+    buildTutorial(); // Solo se abre bajo demanda con [T] o botón "?" (sin duplicar el tutorial de index.html)
   });
 
   setTimeout(applyConfig, 350);
   setTimeout(applyConfig, 1200);
 
-  window.MiamiDevPanel = { toggle: togglePanel, toggleTutorial, config: CFG, apply: applyConfig };
+  window.MiamiDevPanel = { toggle: () => {}, toggleTutorial, config: CFG, apply: applyConfig };
 })(window);

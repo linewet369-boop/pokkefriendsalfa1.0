@@ -122,5 +122,31 @@
   if (muteBtn) muteBtn.addEventListener('click', () => { muted = !muted; });
   window.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') muted = !muted; });
 
-  window.PadelAudio = { playHit, playGlass, playFence, crowdCheer, setMuted: (v) => { muted = !!v; } };
+  function playRimHit() {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(520 + Math.random() * 90, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.065);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    osc.connect(g); g.connect(c.destination);
+    osc.start(now); osc.stop(now + 0.08);
+  }
+
+  function playBrakeSqueak() {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1450 + Math.random() * 240, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+    g.gain.setValueAtTime(0.055, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    osc.connect(g); g.connect(c.destination);
+    osc.start(now); osc.stop(now + 0.10);
+  }
+
+  window.PadelAudio = { playHit, playRimHit, playBrakeSqueak, playGlass, playFence, crowdCheer, setMuted: (v) => { muted = !!v; } };
 })(window);

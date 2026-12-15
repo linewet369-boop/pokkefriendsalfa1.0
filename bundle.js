@@ -1290,7 +1290,7 @@ class AudioSystem {
     this.isPlaying = false;
     this.masterVolume = 0.70;
     this.sfxVolume = 0.65;
-    this.musicVolume = 0.22; // Suave y nivelado de fondo (22%)
+    this.musicVolume = 0.28; // Equilibrado y nítido en pistas GBA (28%)
     this.activeAudios = new Set();
 
     this.bpm = 124;
@@ -1651,7 +1651,7 @@ class AudioSystem {
     const hpRatio = (game.player && game.player.stats && game.player.stats.maxHp > 0)
       ? (game.player.stats.hp / game.player.stats.maxHp) : 1.0;
 
-    let targetMult = 0.84;
+    let targetMult = 1.00;
     if (this.isBossAudioActive || (activeBoss && activeBoss.isColossal)) {
       const ph = (activeBoss && activeBoss.currentPhase) ? activeBoss.currentPhase : 1;
       targetMult = ph >= 3 ? 1.72 : (ph === 2 ? 1.62 : 1.50);
@@ -1660,9 +1660,9 @@ class AudioSystem {
     } else if (inHorde || mobCount >= 22) {
       targetMult = 1.18;
     } else if (mobCount <= 6) {
-      targetMult = 0.76;
+      targetMult = 0.96;
     } else {
-      targetMult = 0.94 + Math.sin((game.gameTimer || 0) * 0.25) * 0.08;
+      targetMult = 1.04 + Math.sin((game.gameTimer || 0) * 0.25) * 0.06;
     }
     if (hpRatio < 0.30 && !this.isBossAudioActive) {
       targetMult = Math.max(targetMult, 1.22);
@@ -1671,8 +1671,8 @@ class AudioSystem {
     this._dynMixMult = (this._dynMixMult !== undefined) ? this._dynMixMult : targetMult;
     this._dynMixMult += (targetMult - this._dynMixMult) * Math.min(1, (dt || 0.016) * 2.2);
 
-    const baseVol = Math.max(0.05, this.musicVolume || 0.22);
-    const infoMult = (this.activeTrackKey && String(this.activeTrackKey).startsWith('orig_')) ? 1.35 : 1.0;
+    const baseVol = Math.max(0.05, this.musicVolume || 0.28);
+    const infoMult = (this.activeTrackKey && String(this.activeTrackKey).startsWith('orig_')) ? 1.35 : 1.12;
     const nextVol = Math.max(0.03, Math.min(0.92, baseVol * infoMult * this._dynMixMult));
     try {
       this.customAudioElement.volume = nextVol;
@@ -3081,7 +3081,6 @@ class InputManager {
       }
       if (e.code === 'F1') {
         e.preventDefault();
-        this.adminTriggered = true;
       }
     });
 
@@ -22066,12 +22065,6 @@ class UIManager {
       this.updateAlbumCounter();
     });
 
-    bind('btn-title-test-mode', 'click', () => {
-      closeAllTitleModals();
-      if (typeof window.pokkeGoToWorlds === 'function') window.pokkeGoToWorlds(true);
-      else if (window.pokkeGoToCharSelect) window.pokkeGoToCharSelect(true);
-    });
-
     bind('btn-back-to-title', 'click', () => {
       if (this.startScreen) this.startScreen.classList.add('hidden');
       if (this.titleScreen) this.titleScreen.classList.remove('hidden');
@@ -22292,7 +22285,7 @@ class UIManager {
 
     // Admin Drawer & Modo Prueba
     bind('btn-toggle-admin', 'click', () => {
-      return;
+      if (this.game && !this.game.isTestMode) return;
       if (this.adminDrawer) this.adminDrawer.classList.toggle('hidden');
     });
 
@@ -25076,7 +25069,7 @@ class Game {
     }
     const titleEl = document.getElementById('title-screen');
     if (titleEl) titleEl.classList.add('hidden');
-    this.isTestMode = false; window.__pokkeTestMode = false;
+    this.isTestMode = (this.isTestMode === true || window.__pokkeTestMode === true);
     const devBtn = document.getElementById('btn-toggle-admin');
     if (devBtn) {
       if (this.isTestMode) {
@@ -25261,8 +25254,7 @@ class Game {
     const modal = document.getElementById('level1-padel-modal');
     const frame = document.getElementById('level1-padel-frame');
     if (modal && frame) {
-      const devParam = '';
-      frame.src = `Pokkefriends_MiamiDespedida/index.html?embedded=1${devParam}`;
+      frame.src = 'Pokkefriends_MiamiDespedida/index.html?embedded=1';
       modal.classList.remove('hidden');
       frame.focus();
     } else if (typeof this.startLevel1Tennis === 'function') {
@@ -28165,7 +28157,7 @@ window.pokkePlayClicked = function() {
   }
 };
 
-window.pokkeGoToWorlds = function(isTest = false) {
+window.pokkeGoToWorlds = function() {
   window.__pokkeTestMode = false;
   window._openedFromTitle = false;
   if (typeof window.pokkeCloseAllModals === 'function') {
@@ -28188,12 +28180,12 @@ window.pokkeStartLevel1 = function() {
   if (typeof window.pokkeCloseAllModals === 'function') window.pokkeCloseAllModals();
   if (!window.pokkeGame && typeof Game !== 'undefined') initPokkeGame();
   if (window.pokkeGame && typeof window.pokkeGame.startLevel1Padel === 'function' && document.getElementById('level1-padel-modal')) {
-    window.pokkeGame.isTestMode = false;
+    window.pokkeGame.isTestMode = !!window.__pokkeTestMode;
     window.pokkeGame.startLevel1Padel();
     return;
   }
   if (window.pokkeGame && typeof window.pokkeGame.startLevel1Tennis === 'function') {
-    window.pokkeGame.isTestMode = false;
+    window.pokkeGame.isTestMode = !!window.__pokkeTestMode;
     window.pokkeGame.startLevel1Tennis();
   }
 };
@@ -28202,7 +28194,7 @@ window.pokkeRefreshWorldsLockState = function() {
   let cleared1 = false;
   try { cleared1 = localStorage.getItem('pokke_world1_cleared') === '1'; } catch (e) {}
   const isDevUnlocked = false;
-  const canEnter2 = cleared1 || isDevUnlocked;
+  const canEnter2 = cleared1;
 
   const st1 = document.getElementById('world1-status-label');
   if (st1) {
@@ -28234,17 +28226,16 @@ window.pokkeRefreshWorldsLockState = function() {
 window.pokkeStartWorld2 = function() {
   let cleared1 = false;
   try { cleared1 = localStorage.getItem('pokke_world1_cleared') === '1'; } catch (e) {}
-  const isDevUnlocked = false;
-  if (!cleared1 && !isDevUnlocked) {
+  if (!cleared1) {
     if (typeof window.pokkeRefreshWorldsLockState === 'function') window.pokkeRefreshWorldsLockState();
     return;
   }
   const stSel = document.getElementById('stage-select');
   if (stSel) stSel.value = 'stage_1_garage';
-  window.pokkeGoToCharSelect(false);
+  window.pokkeGoToCharSelect(!!window.__pokkeTestMode);
 };
 
-window.pokkeGoToCharSelect = function(isTest = false) {
+window.pokkeGoToCharSelect = function() {
   window.__pokkeTestMode = false;
   window._openedFromTitle = false;
   if (typeof window.pokkeCloseAllModals === 'function') {
@@ -28291,7 +28282,7 @@ window.pokkeStartGame = function(charId) {
     initPokkeGame();
   }
   if (window.pokkeGame) {
-    window.pokkeGame.isTestMode = false;
+    window.pokkeGame.isTestMode = !!window.__pokkeTestMode;
     window.pokkeGame.startStoryCampaign(charId, stageId);
   }
 };

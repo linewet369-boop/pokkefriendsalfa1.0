@@ -24,7 +24,7 @@
       #btn-stage-theme {
         position: fixed;
         top: 12px;
-        left: 168px;
+        left: 12px;
         z-index: 40;
         background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
         color: #f8fafc;
@@ -156,18 +156,23 @@
         ctx.font = `italic 900 ${Math.max(18, Math.round(wallH * 0.42))}px "Orbitron", sans-serif`;
         ctx.textAlign = 'center';
         ctx.lineWidth = 5; ctx.strokeStyle = '#090b10';
+        ctx._miamiAllowText = true;
         ctx.strokeText('POKKE STREET PADEL', W * 0.5 + pxShift, rimY + wallH * 0.62);
         const gg = ctx.createLinearGradient(W * 0.3, 0, W * 0.7, 0);
         gg.addColorStop(0, '#2ed573'); gg.addColorStop(0.5, '#ffea00'); gg.addColorStop(1, '#ff2a85');
         ctx.fillStyle = gg;
         ctx.fillText('POKKE STREET PADEL', W * 0.5 + pxShift, rimY + wallH * 0.62);
+        ctx._miamiAllowText = false;
         ctx.restore();
-        // Faroles cálidos callejeros
-        for (const fx of [W * 0.22 + pxShift, W * 0.78 + pxShift]) {
+        // Faroles cálidos callejeros con leve parpadeo nocturno + haz al piso
+        for (const [li, fx] of [[0, W * 0.22 + pxShift], [1, W * 0.78 + pxShift]]) {
+          const flick = 0.88 + 0.12 * Math.sin(time * (li === 0 ? 7.3 : 11.1));
           ctx.save(); ctx.globalCompositeOperation = 'lighter';
-          const lg = ctx.createRadialGradient(fx, rimY * 0.55, 4, fx, rimY * 0.55, H * 0.22);
-          lg.addColorStop(0, 'rgba(253,224,71,0.55)'); lg.addColorStop(1, 'rgba(253,224,71,0)');
-          ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(fx, rimY * 0.55, H * 0.22, 0, Math.PI * 2); ctx.fill();
+          const lg = ctx.createRadialGradient(fx, rimY * 0.55, 4, fx, rimY * 0.55, H * 0.24);
+          lg.addColorStop(0, `rgba(253,224,71,${(0.58 * flick).toFixed(2)})`);
+          lg.addColorStop(0.55, `rgba(251,146,60,${(0.18 * flick).toFixed(2)})`);
+          lg.addColorStop(1, 'rgba(253,224,71,0)');
+          ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(fx, rimY * 0.55, H * 0.24, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
         return;
@@ -186,11 +191,19 @@
         ng.addColorStop(0, 'rgba(192,132,252,0.34)'); ng.addColorStop(0.5, 'rgba(0,243,255,0.16)'); ng.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = ng; ctx.fillRect(0, 0, W, rimY + 60);
         ctx.restore();
-        // Estrellas
+        // Estrellas + estrella fugaz periódica
         for (const st of stars) {
           const a = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.5 + st.ph));
           ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
           ctx.fillRect(st.x * W, st.y * (rimY + 40), st.r, st.r);
+        }
+        const shootP = (time * 0.35) % 1;
+        if (shootP < 0.22) {
+          const tS = shootP / 0.22;
+          const sx = W * (0.15 + tS * 0.65), sy = rimY * (0.15 + tS * 0.42);
+          ctx.save(); ctx.strokeStyle = 'rgba(224,242,254,0.85)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 36, sy - 14); ctx.stroke();
+          ctx.restore();
         }
         // Planeta con anillo orbital en el horizonte
         const px = W * 0.5 + pxShift * 0.5, py = rimY * 0.72, pr = H * 0.085;
@@ -307,7 +320,9 @@
       ctx.fillStyle = ledGrad; ctx.fillRect(0, rimY, W, ledH);
       ctx.fillStyle = '#ffffff'; ctx.font = `900 ${Math.max(8, Math.round(ledH * 0.78))}px "Orbitron", sans-serif`;
       ctx.textAlign = 'center';
+      ctx._miamiAllowText = true;
       ctx.fillText(waveT > 0 ? '★  ¡PUNTO ESPECTACULAR!  ★' : '★  MIAMI PADEL ARENA  ★', W * 0.5 + pxShift, rimY + ledH * 0.78);
+      ctx._miamiAllowText = false;
 
       const ledY2 = rimY + standH * 0.55;
       ctx.fillStyle = '#090b10'; ctx.fillRect(0, ledY2 - 1, W, Math.max(4, ledH * 0.55) + 2);
@@ -403,6 +418,8 @@
       gProto._scorePoint = function (winner) {
         const res = origScore.apply(this, arguments);
         this._crowdWaveT = 1.80;
+        if (Array.isArray(this.wallRipples)) this.wallRipples.length = 0;
+        if (Array.isArray(this.impactRings)) this.impactRings.length = 0;
         if (this.player) { this.player._emote = (winner === 'PLAYER') ? 'celebrate' : 'frustrated'; this.player._emoteT = 1.35; }
         if (this.tongas) { this.tongas._emote = (winner === 'BOSS') ? 'celebrate' : 'frustrated'; this.tongas._emoteT = 1.35; }
         if (window.PadelAudio && window.PadelAudio.crowdCheer) window.PadelAudio.crowdCheer(1.0);
@@ -440,7 +457,9 @@
             ctx.font = 'italic 900 34px "Orbitron", sans-serif';
             ctx.textAlign = 'center';
             ctx.fillStyle = '#090b10';
+            ctx._miamiAllowText = true;
             ctx.fillText('⚡ ¡POR TRES! ⚡', 0, 12);
+            ctx._miamiAllowText = false;
             ctx.restore();
           }
           if ((g._victoryReplayT || 0) > 0) {

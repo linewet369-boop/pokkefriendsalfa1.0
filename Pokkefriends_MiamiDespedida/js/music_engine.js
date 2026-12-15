@@ -206,85 +206,84 @@
     };
   }
 
-  const isEmbedded = (window.parent && window.parent !== window) || /[?&]embedded=1/.test(window.location.search);
+  // Puente Hub / 9 Corazones (iframe postMessage o standalone) + desbloqueo Nivel 2 al vencer a Tongas
+  const isEmbedded = (window.self !== window.top) || /[?&]embedded=1/.test(window.location.search);
+  let lastMatchWon = false;
 
-  // Botón "Volver a la Nave" en pantalla de selección + desbloqueo automático al vencer a Tongas
+  function notifyParent(type, extra = {}) {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage(Object.assign({ type }, extra), '*');
+      }
+    } catch (_) {}
+  }
+
+  function exitToHub(goWorld2) {
+    if (isEmbedded) {
+      if (goWorld2) notifyParent('pokke_padel_next_world2');
+      else notifyParent('pokke_padel_exit', { victory: lastMatchWon });
+      return;
+    }
+    window.location.href = 'hub.html';
+  }
+
   function injectHubButtons() {
     const sel = document.getElementById('screen-select');
     if (sel && !document.getElementById('btn-back-hub-top')) {
-      const a = document.createElement('a');
+      const a = document.createElement('button');
       a.id = 'btn-back-hub-top';
-      a.href = isEmbedded ? '#exit-padel' : 'hub.html';
-      a.textContent = isEmbedded ? '🪐 VOLVER A PLANETAS' : '🚀 VOLVER A LA NAVE';
-      a.style.cssText = 'position:fixed;top:14px;right:68px;z-index:9995;padding:8px 14px;background:rgba(10,12,30,0.92);color:#00f3ff;border:2px solid #00f3ff;border-radius:8px;font:700 12px "Orbitron",sans-serif;text-decoration:none;box-shadow:0 0 16px rgba(0,243,255,0.28);';
-      if (isEmbedded) {
-        a.addEventListener('click', (e) => {
-          e.preventDefault();
-          window.parent.postMessage({ type: 'pokke_padel_exit', victory: false }, '*');
-        });
-      }
+      a.type = 'button';
+      a.textContent = isEmbedded ? '🚀 VOLVER A LOS 9 CORAZONES' : '🚀 VOLVER A LA NAVE';
+      a.style.cssText = 'position:fixed;top:14px;right:68px;z-index:9995;padding:8px 14px;background:rgba(10,12,30,0.92);color:#00f3ff;border:2px solid #00f3ff;border-radius:8px;font:700 12px "Orbitron",sans-serif;cursor:pointer;box-shadow:0 0 16px rgba(0,243,255,0.28);';
+      a.addEventListener('click', () => exitToHub(false));
       sel.appendChild(a);
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectHubButtons);
-  else injectHubButtons();
-
   function attachEndHook() {
-    if (!(window.VirtuaPadelGame && window.VirtuaPadelGame.prototype && !window.VirtuaPadelGame.prototype._albumHooked)) return;
-    const proto = window.VirtuaPadelGame.prototype;
-    proto._albumHooked = true;
+    injectHubButtons();
+    if (window.VirtuaPadelGame && window.VirtuaPadelGame.prototype && !window.VirtuaPadelGame.prototype._albumHooked) {
+      const proto = window.VirtuaPadelGame.prototype;
+      proto._albumHooked = true;
 
-    const origEnd = proto._openEndOverlay;
-    proto._openEndOverlay = function (pWon) {
-      origEnd.call(this, pWon);
-      if (pWon) {
-        saveChapterCleared(1);
-        if (isEmbedded) {
-          window.parent.postMessage({
-            type: 'pokke_padel_cleared',
-            score: `${this.pScore ?? ''}-${this.bScore ?? ''}`
-          }, '*');
+      const origEnd = proto._openEndOverlay;
+      proto._openEndOverlay = function (pWon) {
+        lastMatchWon = !!pWon;
+        origEnd.call(this, pWon);
+        if (pWon) {
+          saveChapterCleared(1);
+          if (isEmbedded) notifyParent('pokke_padel_cleared');
         }
-      }
 
-      const overlay = document.getElementById('end-overlay');
-      const rematchBtn = document.getElementById('btn-rematch');
-      if (overlay && rematchBtn && !document.getElementById('btn-end-hub')) {
-        const hubBtn = document.createElement('button');
-        hubBtn.id = 'btn-end-hub';
-        hubBtn.style.cssText = 'margin-top:10px;padding:12px 24px;background:linear-gradient(90deg,#00f3ff,#a855f7);color:#070514;border:none;border-radius:8px;font:900 13px "Orbitron",sans-serif;cursor:pointer;letter-spacing:1px;box-shadow:0 0 22px rgba(0,243,255,0.45);';
-        hubBtn.addEventListener('click', () => {
-          if (isEmbedded) {
-            window.parent.postMessage({ type: 'pokke_padel_exit', victory: !!pWon }, '*');
-          } else {
-            window.location.href = 'hub.html';
-          }
-        });
-        rematchBtn.parentElement.appendChild(hubBtn);
-      }
-      if (overlay && rematchBtn && isEmbedded && pWon && !document.getElementById('btn-end-next-lvl2')) {
-        const lvl2Btn = document.createElement('button');
-        lvl2Btn.id = 'btn-end-next-lvl2';
-        lvl2Btn.textContent = '🔥 IR AL NIVEL 2: RUTA CONCRETADA';
-        lvl2Btn.style.cssText = 'margin-top:10px;padding:12px 24px;background:linear-gradient(90deg,#ff2a85,#f59e0b);color:#ffffff;border:none;border-radius:8px;font:900 13px "Orbitron",sans-serif;cursor:pointer;letter-spacing:1px;box-shadow:0 0 22px rgba(255,42,133,0.45);';
-        lvl2Btn.addEventListener('click', () => {
-          window.parent.postMessage({ type: 'pokke_padel_next_world2' }, '*');
-        });
-        rematchBtn.parentElement.appendChild(lvl2Btn);
-      }
-      const hb = document.getElementById('btn-end-hub');
-      if (hb) {
-        hb.textContent = pWon
-          ? (isEmbedded ? '♥ CORAZÓN #1 OBTENIDO · VOLVER A PLANETAS' : '🚀 FRAGMENTO OBTENIDO · VOLVER A LA NAVE (DESBLOQUEA CAP. 2)')
-          : (isEmbedded ? '🪐 VOLVER A LOS 9 PLANETAS' : '🚀 VOLVER A LA NAVE ROSTREMKRAM');
-      }
-    };
+        const overlay = document.getElementById('end-overlay');
+        const rematchBtn = document.getElementById('btn-rematch');
+        if (overlay && rematchBtn && !document.getElementById('btn-end-hub')) {
+          const nextBtn = document.createElement('button');
+          nextBtn.id = 'btn-end-next-lvl2';
+          nextBtn.style.cssText = 'display:none;margin-top:10px;padding:12px 24px;background:linear-gradient(90deg,#ffea00,#00f3ff);color:#070514;border:none;border-radius:8px;font:900 13px "Orbitron",sans-serif;cursor:pointer;letter-spacing:1px;box-shadow:0 0 24px rgba(255,234,0,0.5);';
+          nextBtn.textContent = '🚀 IR AL NIVEL 2 · RUTA CONCRETADA ▶';
+          nextBtn.addEventListener('click', () => exitToHub(true));
+          rematchBtn.parentElement.appendChild(nextBtn);
+
+          const hubBtn = document.createElement('button');
+          hubBtn.id = 'btn-end-hub';
+          hubBtn.style.cssText = 'margin-top:10px;padding:12px 24px;background:linear-gradient(90deg,#00f3ff,#a855f7);color:#070514;border:none;border-radius:8px;font:900 13px "Orbitron",sans-serif;cursor:pointer;letter-spacing:1px;box-shadow:0 0 22px rgba(0,243,255,0.45);';
+          hubBtn.addEventListener('click', () => exitToHub(false));
+          rematchBtn.parentElement.appendChild(hubBtn);
+        }
+        const nb = document.getElementById('btn-end-next-lvl2');
+        if (nb) nb.style.display = pWon ? 'inline-block' : 'none';
+        const hb = document.getElementById('btn-end-hub');
+        if (hb) {
+          hb.textContent = isEmbedded
+            ? (pWon ? '🗺️ VOLVER A LOS 9 CORAZONES' : '🚀 VOLVER A LOS 9 CORAZONES')
+            : (pWon ? '🚀 FRAGMENTO OBTENIDO · VOLVER A LA NAVE' : '🚀 VOLVER A LA NAVE ROSTREMKRAM');
+        }
+      };
+    }
   }
 
-  attachEndHook();
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', attachEndHook);
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attachEndHook);
+  else attachEndHook();
   window.addEventListener('load', attachEndHook);
 })(window);
