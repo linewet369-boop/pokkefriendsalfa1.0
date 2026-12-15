@@ -1,0 +1,2305 @@
+(() => {
+  // Auto-parche de audio real de pádel sobre window.sfx (paleta carbono/EVA, cristal templado y reja metálica)
+  (function upgradePadelAudio() {
+    if (!window.sfx) {
+      window.sfx = { muted: false, unlock() {}, toggleMute() { return false; }, playPhaseMusic() {}, stopMusic() {} };
+    }
+    const s = window.sfx;
+    if (s._padelV20) return;
+    s._padelV20 = true;
+
+    const getCtx = () => {
+      if (!s._ac) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        s._ac = s.ctx || new AC();
+      }
+      if (s._ac.state === 'suspended') s._ac.resume().catch(() => {});
+      if (!s._nb && s._ac) {
+        const len = Math.floor(s._ac.sampleRate * 1.2);
+        const buf = s._ac.createBuffer(1, len, s._ac.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        s._nb = buf;
+      }
+      return s._ac;
+    };
+
+    const tone = (f1, f2, dur, type = 'sine', gv = 0.2, delay = 0) => {
+      if (s.muted) return;
+      const c = getCtx(); if (!c) return;
+      const a = Number.isFinite(f1) ? Math.max(28, f1) : 220;
+      const b = Number.isFinite(f2) ? Math.max(28, f2) : a;
+      const d = Number.isFinite(dur) ? Math.max(0.02, dur) : 0.1;
+      const gVal = Number.isFinite(gv) ? Math.max(0.001, Math.min(0.6, gv)) : 0.15;
+      const t0 = c.currentTime + Math.max(0, delay || 0);
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(a, t0);
+      if (b !== a) o.frequency.exponentialRampToValueAtTime(b, t0 + d);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(gVal, t0 + Math.min(0.008, d * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + d + 0.02);
+    };
+
+    const noise = (dur, fType, f1, q, gv, delay = 0, f2 = null) => {
+      if (s.muted) return;
+      const c = getCtx(); if (!c || !s._nb) return;
+      const d = Number.isFinite(dur) ? Math.max(0.02, Math.min(0.95, dur)) : 0.08;
+      const gVal = Number.isFinite(gv) ? Math.max(0.001, Math.min(0.6, gv)) : 0.15;
+      const t0 = c.currentTime + Math.max(0, delay || 0);
+      const src = c.createBufferSource(), flt = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = s._nb; flt.type = fType;
+      flt.frequency.setValueAtTime(Math.max(40, f1 || 1000), t0);
+      if (f2 && Number.isFinite(f2)) flt.frequency.exponentialRampToValueAtTime(Math.max(40, f2), t0 + d);
+      flt.Q.value = q || 1.5;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(gVal, t0 + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      src.connect(flt); flt.connect(g); g.connect(c.destination);
+      src.start(t0, Math.random() * 0.2, d + 0.02);
+    };
+
+    const origUnlock = s.unlock ? s.unlock.bind(s) : () => {};
+    s.unlock = () => { origUnlock(); getCtx(); };
+
+    s.hit = (heavy = false, rally = 1, style = 'normal') => {
+      const p = 1 + Math.min(0.16, (rally || 1) * 0.012) + (Math.random() - 0.5) * 0.05;
+      if (style === 'slice') {
+        tone(430 * p, 190, 0.075, 'triangle', 0.24);
+        noise(0.095, 'bandpass', 2400, 1.4, 0.22, 0, 950);
+        noise(0.032, 'highpass', 3200, 0.9, 0.14);
+      } else if (style === 'smash' || heavy) {
+        tone(520 * p, 125, 0.11, 'triangle', 0.36);
+        tone(165 * p, 58, 0.13, 'sine', 0.32);
+        noise(0.055, 'bandpass', 1550 * p, 2.2, 0.34, 0, 520);
+        noise(0.022, 'highpass', 2800, 1.0, 0.20);
+      } else {
+        tone(460 * p, 165, 0.08, 'triangle', 0.26);
+        tone(190 * p, 82, 0.07, 'sine', 0.16);
+        noise(0.042, 'bandpass', 1350 * p, 2.6, 0.24, 0, 600);
+      }
+    };
+    s.mishit = () => { tone(680, 290, 0.075, 'square', 0.11); noise(0.05, 'bandpass', 920, 4.5, 0.18); };
+    s.floor = (int = 0.7) => {
+      const k = Math.max(0.25, Math.min(1.25, Number.isFinite(int) ? int : 0.7));
+      tone(185, 68, 0.068, 'sine', 0.22 * k);
+      noise(0.048, 'bandpass', 1900, 1.2, 0.11 * k, 0, 900);
+    };
+    s.wall = (int = 0.8, isFence = false) => {
+      const k = Math.max(0.35, Math.min(1.35, Number.isFinite(int) ? int : 0.8));
+      if (isFence) {
+        tone(640, 290, 0.12, 'sawtooth', 0.16 * k);
+        tone(1120, 740, 0.09, 'square', 0.09 * k);
+        noise(0.13, 'bandpass', 2600, 4.2, 0.22 * k, 0, 1200);
+        return;
+      }
+      tone(138, 62, 0.19, 'sine', 0.36 * k);
+      tone(275, 168, 0.12, 'triangle', 0.20 * k);
+      noise(0.06, 'bandpass', 880, 3.2, 0.24 * k, 0, 280);
+      tone(1780, 1420, 0.045, 'sine', 0.06 * k);
+    };
+    s.netCord = () => { tone(310, 140, 0.14, 'triangle', 0.20); noise(0.12, 'bandpass', 1400, 3.5, 0.16, 0, 500); };
+    s.contrapared = () => { s.wall(1.15, false); tone(240, 420, 0.16, 'sine', 0.14, 0.04); };
+    s.outCall = () => { tone(390, 260, 0.16, 'sawtooth', 0.16); tone(250, 175, 0.24, 'sawtooth', 0.18, 0.14); };
+    s.clashStart = () => { tone(180, 540, 0.30, 'sawtooth', 0.26); tone(95, 45, 0.35, 'sine', 0.34); noise(0.28, 'bandpass', 1200, 1.5, 0.28, 0, 3200); };
+    s.clashTick = (p = 0.5) => { const f = 260 + (p || 0.5) * 480; tone(f, f * 1.25, 0.07, 'square', 0.16); noise(0.045, 'highpass', 1800, 1.2, 0.12); };
+    s.clashExplode = (won = true) => { tone(won ? 240 : 140, won ? 880 : 48, 0.45, 'sawtooth', 0.30); tone(110, 36, 0.50, 'sine', 0.40); noise(0.42, 'lowpass', 2400, 0.9, 0.36, 0, 260); };
+    s.waterSplash = () => { noise(0.22, 'bandpass', 1600, 1.1, 0.24, 0, 420); tone(420, 180, 0.14, 'sine', 0.16); };
+    s.leafBurst = () => { noise(0.18, 'bandpass', 3400, 1.8, 0.22, 0, 1400); tone(680, 960, 0.10, 'triangle', 0.12); };
+    s.fairyChime = () => { [880, 1174, 1568].forEach((f, i) => tone(f, f * 1.04, 0.18, 'sine', 0.12, i * 0.045)); };
+    if (!s.preServeTap) s.preServeTap = (p = 1) => { tone(420 * p, 210 * p, 0.055, 'triangle', 0.16); };
+    if (!s.step) s.step = () => noise(0.032, 'bandpass', 950, 1.4, 0.055);
+    if (!s.squeak) s.squeak = () => { tone(1650, 2350, 0.09, 'sine', 0.09); };
+    if (!s.dash) s.dash = () => { noise(0.11, 'bandpass', 1100, 1.0, 0.18, 0, 360); tone(260, 110, 0.10, 'sine', 0.12); };
+    if (!s.beep) s.beep = () => tone(660, 880, 0.07, 'square', 0.09);
+    if (!s.power) s.power = (u) => { tone(u ? 260 : 320, u ? 980 : 680, 0.28, 'sawtooth', 0.22); tone(120, 52, 0.28, 'sine', 0.28); };
+    if (!s.guardBreak) s.guardBreak = () => { tone(580, 110, 0.32, 'sawtooth', 0.26); noise(0.26, 'highpass', 1600, 1.1, 0.28); };
+    if (!s.floorCrack) s.floorCrack = () => { tone(120, 36, 0.26, 'sine', 0.34); noise(0.20, 'lowpass', 720, 1.4, 0.28, 0, 140); };
+    if (!s.glassShatter) s.glassShatter = () => { tone(210, 44, 0.36, 'sine', 0.36); noise(0.38, 'highpass', 2400, 0.8, 0.32, 0, 900); };
+    if (!s.teleport) s.teleport = () => { tone(340, 1420, 0.13, 'sine', 0.20); };
+    if (!s.eyeFlash) s.eyeFlash = () => { tone(980, 1960, 0.22, 'sine', 0.20); };
+    if (!s.saiyanTransform) s.saiyanTransform = () => { tone(110, 440, 0.55, 'sawtooth', 0.26); };
+    if (!s.finisher) s.finisher = () => { tone(180, 1280, 0.45, 'sawtooth', 0.28); };
+    if (!s.point) s.point = (w) => { (w ? [523, 659, 784] : [330, 294, 247]).forEach((n, i) => tone(n, n, 0.14, 'triangle', 0.15, i * 0.075)); };
+    if (!s.crowdGasp) s.crowdGasp = () => noise(0.28, 'bandpass', 1050, 1.8, 0.12, 0, 1550);
+    if (!s.crowdCheer) s.crowdCheer = (b) => noise(b ? 0.85 : 0.42, 'bandpass', 1200, 1.1, 0.16, 0, 1850);
+    if (!s.shipLand) s.shipLand = () => { tone(160, 52, 0.9, 'sawtooth', 0.16); };
+  })();
+
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const R3D = new window.Renderer3D();
+  const C = window.COURT_3D;
+  const BASE_G = 14.8;
+  const WIN_SCORE = 12;
+
+  const PRESERVE_BY_HERO = { poke: 'bounce', cesar: 'juggle', fran: 'franRoutine', randy: 'spin', brock: 'drum' };
+
+  const ARCHETYPES = {
+    poke:  { elem: 'fairy',    elemCol: '#ff77cc', serveLbl: 'HADA',     shiftName: 'Plancha Ágil',    dropG: 0.72, sweet: 0.72, chargeRate: 1.80, maxStamina: 100, speedMult: 1.04, reachBonus: 0 },
+    cesar: { elem: 'fighting', elemCol: '#dc2626', serveLbl: 'LUCHA',    shiftName: 'Barrida Lucha',   dropG: 0.62, sweet: 0.76, chargeRate: 1.50, maxStamina: 100, speedMult: 0.90, reachBonus: 0.05 },
+    fran:  { elem: 'psychic',  elemCol: '#c084fc', serveLbl: 'PSÍQUICO', shiftName: 'Paso Astral',     dropG: 0,    sweet: 0.76, chargeRate: 1.72, maxStamina: 100, speedMult: 0.96, reachBonus: 0.36 },
+    randy: { elem: 'grass',    elemCol: '#2ed573', serveLbl: 'HOJA',     shiftName: 'Impulso Hoja',    dropG: 0.78, sweet: 0.72, chargeRate: 1.85, maxStamina: 105, speedMult: 1.12, reachBonus: 0 },
+    brock: { elem: 'water',    elemCol: '#00e5ff', serveLbl: 'AGUA',     shiftName: 'Bloqueo Muralla', dropG: 0.64, sweet: 0.76, chargeRate: 1.65, maxStamina: 135, speedMult: 0.88, reachBonus: 0.14 }
+  };
+
+  const ASCENDED_TITLES = {
+    poke:  'POKKEMIRADA: ECLIPSE HADA!!',
+    cesar: 'SOLO DESGARRADOR: IMPACTO LUCHA!!',
+    fran:  'VIAJE CHAMÁNICO: SINGULARIDAD!!',
+    randy: 'TORMENTA DE HOJAS: CRUCE VERDE!!',
+    brock: 'SUPER MAGIC DRUM: MAREJADA CÓSMICA!!'
+  };
+
+  class VirtuaPadelGame {
+    constructor() {
+      this.state = 'SELECT';
+      this.heroCfg = window.ROSTER[0];
+      this.keys = {}; this.prevKeys = {}; this.time = 0; this._lastErr = '';
+
+      this.hitstop = 0; this.slowMo = 0; this.blackoutT = 0;
+      this.shakeT = 0; this.shakeMag = 0; this.netShake = 0; this.netImpactX = 0;
+      this.crowdExcite = 0; this.weakBannerT = 0;
+      this.cutIn = { timer: 0, maxTimer: 0.7, charData: null, sub: '', title: '', mode: 'standard', isSaiyan: false };
+      this.cutInQueue = [];
+
+      this.introT = 0; this.dialogueQueue = []; this.dialogueIdx = 0;
+      this.tutorialSeen = false; this.serveStep = 'READY';
+      this._lastTapStep = -1; this.preServeT = 0; this.franTossT = 0;
+      this.serveDropBounced = false; this.serveStrikeQueued = false;
+      this.serveLane = 0;
+
+      this.pScore = 0; this.bScore = 0; this.phase = 1; this.climaxDuel = false;
+      this.saiyanTeleportsLeft = 4;
+      this.server = 'PLAYER'; this.serveSide = 1;
+      this.rally = 0; this.maxRally = 0; this.perfectHits = 0;
+      this.matchTime = 0; this.freezeT = 0;
+      this.lastPlayerCorner = 0; this.sameCornerStreak = 0; this.tongasPowerCycle = 0;
+      this.finaleCine = { active: false, step: 'FLIGHT', t: 0, whiteFlash: 0, blackCut: 0, startX: 0, startZ: 0 };
+      this.clash = { active: false, x: 0, y: 1.2, z: 12, push: 0.45, timeLeft: 2.3, playerCol: '#00f3ff', bossCol: '#ff2a00', fromDev: false };
+
+      this.dev = { active: false, charId: 'poke', action: 'idle', actionT: 0, feedHitDone: false, camAngle: Math.PI * 0.82, autoOrbit: false, slow: false, lineup: false, lineupEnts: [] };
+
+      this.player = null; this.tongas = null; this.ball = null;
+      this.decoys = []; this.hazards = []; this.bossPuddles = [];
+      this.wallRipples = []; this.impactRings = []; this.skidMarks = []; this.bounceMarks = [];
+      this.floorCracks = []; this.glassCracks = []; this.afterimages = []; this.particles = []; this.toasts = [];
+      this.tongasBubble = { text: '', timer: 0 };
+
+      this._buildSelectUI();
+      /* Dev UI disabled in Alpha */
+      this._bindInputs();
+      this._resize();
+      window.addEventListener('resize', () => this._resize());
+      this.lastTime = performance.now();
+      requestAnimationFrame((t) => this._loop(t));
+    }
+
+    _resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+
+    _buildSelectUI() {
+      const grid = document.getElementById('roster-grid');
+      grid.innerHTML = '';
+      window.ROSTER.forEach(hero => {
+        const arch = ARCHETYPES[hero.id] || ARCHETYPES.poke;
+        const card = document.createElement('div');
+        card.className = 'hero-card'; card.style.setProperty('--c', hero.color);
+        const av = document.createElement('canvas');
+        av.width = 112; av.height = 112; av.className = 'hero-avatar';
+        window.drawAnimePortrait(av, hero, false, 'normal');
+        const roleText = hero.role.toUpperCase().includes(arch.serveLbl) ? hero.role : `${hero.role} · ${arch.serveLbl}`;
+        card.innerHTML = `
+          <div class="hero-name">${hero.name}</div>
+          <div class="hero-role">${roleText}</div>
+          <div class="hero-power"><b>★ ${hero.powerName}</b>${hero.powerDesc}</div>
+          <div class="hero-stats">${hero.statsText}<br>Shift: ${arch.shiftName}</div>
+          <button class="hero-btn">ELEGIR</button>`;
+        card.prepend(av);
+        card.addEventListener('click', () => { window.sfx.unlock(); this.startFromIntro(hero); });
+        grid.appendChild(card);
+      });
+    }
+
+    _buildDevUI() {
+      const oldBtn = document.getElementById('dev-toggle-btn'); if (oldBtn) oldBtn.remove();
+      const oldPan = document.getElementById('dev-panel'); if (oldPan) oldPan.remove();
+
+      const btn = document.createElement('button');
+      btn.id = 'dev-toggle-btn'; btn.textContent = '🛠️ MODO DEV (F9)';
+      btn.style.cssText = 'position:fixed;top:12px;left:12px;z-index:9999;padding:8px 13px;background:rgba(10,12,30,0.92);color:#ffea00;border:2px solid #00f3ff;border-radius:8px;font:700 12px "Orbitron",sans-serif;cursor:pointer;';
+      btn.addEventListener('click', () => { window.sfx.unlock(); this._toggleDevMode(); });
+      document.body.appendChild(btn);
+
+      const panel = document.createElement('div');
+      panel.id = 'dev-panel';
+      panel.style.cssText = 'display:none;position:fixed;top:54px;left:12px;width:274px;max-height:calc(100vh - 70px);overflow-y:auto;z-index:9998;background:rgba(8,10,26,0.94);border:2px solid #00f3ff;border-radius:10px;padding:12px;color:#e2e8f0;font:600 12px "Rajdhani",sans-serif;box-shadow:0 8px 30px rgba(0,0,0,0.7);';
+      const mkBtn = (txt, attr, val, bg = '#1e293b') =>
+        `<button data-${attr}="${val}" style="padding:5px 6px;background:${bg};color:#fff;border:1px solid #475569;border-radius:5px;cursor:pointer;font:700 11px 'Rajdhani',sans-serif;">${txt}</button>`;
+
+      panel.innerHTML = `
+        <div style="font:900 13px 'Orbitron',sans-serif;color:#ffea00;margin-bottom:8px;">🛠️ LABORATORIO DEV</div>
+        <div style="color:#94a3b8;font-size:11px;margin-bottom:4px;">PERSONAJE</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:10px;">
+          ${mkBtn('Poke (Hada)', 'dchar', 'poke')}
+          ${mkBtn('César (Lucha)', 'dchar', 'cesar')}
+          ${mkBtn('Fran (Psíq)', 'dchar', 'fran')}
+          ${mkBtn('Randy (Hoja)', 'dchar', 'randy')}
+          ${mkBtn('Broock (Agua)', 'dchar', 'brock')}
+          ${mkBtn('Tongas', 'dchar', 'tongas')}
+          ${mkBtn('S. Tongas', 'dchar', 'supertongas', '#7c2d12')}
+          ${mkBtn('📏 Alturas', 'dact', 'lineup', '#0f766e')}
+        </div>
+        <div style="color:#94a3b8;font-size:11px;margin-bottom:4px;">ANIMACIONES Y PODERES</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:10px;">
+          ${mkBtn('🧍 Parado', 'dact', 'idle')}
+          ${mkBtn('🚶 Caminar', 'dact', 'walk')}
+          ${mkBtn('🏃 Correr', 'dact', 'run')}
+          ${mkBtn('🎾 Pre-Saque', 'dact', 'preserve')}
+          ${mkBtn('🚀 Saque Pádel', 'dact', 'serve_norm')}
+          ${mkBtn('✨ Saque MAX', 'dact', 'serve_max', '#4c1d95')}
+          ${mkBtn('➡️ Drive', 'dact', 'forehand')}
+          ${mkBtn('⬅️ Revés', 'dact', 'backhand')}
+          ${mkBtn('⬇️ Bola Baja', 'dact', 'low')}
+          ${mkBtn('⬆️ Remate/Víbora', 'dact', 'smash')}
+          ${mkBtn('💨 Shift Único', 'dact', 'shift', '#0369a1')}
+          ${mkBtn('⚡ Poder [E]', 'dact', 'power', '#9d174d')}
+          ${mkBtn('⚔️ Choque Poder', 'dact', 'clash', '#b91c1c')}
+          ${mkBtn('★ Ascensión', 'dact', 'ascended', '#a16207')}
+        </div>
+        <div style="color:#94a3b8;font-size:11px;margin-bottom:4px;">CÁMARA 360° Y VELOCIDAD</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px;">
+          ${mkBtn('Frente', 'dcam', 'front')} ${mkBtn('Espalda', 'dcam', 'back')}
+          ${mkBtn('Perfil L', 'dcam', 'left')} ${mkBtn('Perfil R', 'dcam', 'right')}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px;">
+          ${mkBtn('🔄 Girar 360°', 'dtog', 'orbit')} ${mkBtn('🐢 Lenta 0.35x', 'dtog', 'slow')}
+          ${mkBtn('👾 Pixel / HD (F7)', 'dtog', 'pixel', '#4338ca')}
+        </div>
+        <button id="dev-exit-btn" style="width:100%;padding:7px;background:#dc2626;color:#fff;border:none;border-radius:6px;font:900 11px 'Orbitron',sans-serif;cursor:pointer;">SALIR AL MENÚ</button>`;
+      document.body.appendChild(panel);
+
+      panel.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        window.sfx.unlock();
+        if (b.dataset.dchar) { this.dev.lineup = false; this._setupDevChar(b.dataset.dchar); }
+        else if (b.dataset.dact) { this._triggerDevAction(b.dataset.dact); }
+        else if (b.dataset.dcam) {
+          this.dev.autoOrbit = false;
+          this.dev.camAngle = { back: 0, front: Math.PI, left: -Math.PI * 0.5, right: Math.PI * 0.5 }[b.dataset.dcam] ?? 0;
+        } else if (b.dataset.dtog === 'orbit') { this.dev.autoOrbit = !this.dev.autoOrbit; b.style.background = this.dev.autoOrbit ? '#0284c7' : '#1e293b'; }
+        else if (b.dataset.dtog === 'slow') { this.dev.slow = !this.dev.slow; b.style.background = this.dev.slow ? '#0284c7' : '#1e293b'; }
+        else if (b.dataset.dtog === 'pixel' && R3D.togglePixelMode) { const px = R3D.togglePixelMode(); b.style.background = px ? '#4338ca' : '#1e293b'; }
+      });
+      document.getElementById('dev-exit-btn').addEventListener('click', () => this._toggleDevMode(false));
+    }
+
+    _toggleDevMode(force) { return;
+      const want = force !== undefined ? force : !this.dev.active;
+      this.dev.active = want; this.clash.active = false;
+      const panel = document.getElementById('dev-panel');
+      if (want) {
+        window.sfx.stopMusic();
+        ['screen-select', 'dialogue-box', 'tutorial-overlay', 'end-overlay'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.classList.add('hidden');
+        });
+        panel.style.display = 'block'; this.state = 'DEV'; this.dev.lineup = false;
+        this._setupDevChar(this.dev.charId || 'poke');
+      } else {
+        panel.style.display = 'none';
+        R3D.cam.yaw = 0; R3D.cam.x = 0; R3D.cam.y = 7.4; R3D.cam.z = 27.2; R3D.cam.pitch = 0.345; R3D.cam.fovScale = 1.05;
+        this.state = 'SELECT'; document.getElementById('screen-select').classList.remove('hidden');
+      }
+    }
+
+    _setupDevChar(id) {
+      this.dev.charId = id;
+      const isBoss = (id === 'tongas' || id === 'supertongas');
+      const hero = isBoss ? window.ROSTER[0] : (window.ROSTER.find(h => h.id === id) || window.ROSTER[0]);
+      this.heroCfg = hero; this._initEntities();
+      this.phase = id === 'supertongas' ? 3 : 1;
+      if (isBoss) {
+        this.player = { ...this.tongas, arch: ARCHETYPES.cesar, maxStamina: 100, reach3d: 2.6, speed3d: 9.0, powerName: 'ROMPE CRISTALES', shotSpeed: 1.0, guardDmg: 25 };
+        this.player.phase = id === 'supertongas' ? 3 : 2; this.player.climaxDuel = false;
+      }
+      this.player.x = 0; this.player.z = 10.0; this.player.vx = 0; this.player.vz = 0;
+      this.player.energy = 100; this.player.stamina = this.player.maxStamina;
+      this.tongas.x = 0; this.tongas.z = -14.2;
+      this._triggerDevAction('idle');
+    }
+
+    _triggerDevAction(act) {
+      this.clash.active = false;
+      if (act === 'lineup') {
+        this.dev.lineup = true; this.dev.action = 'lineup'; this.dev.autoOrbit = false; this.dev.camAngle = Math.PI;
+        const ids = ['randy', 'poke', 'cesar', 'brock', 'fran', 'tongas'];
+        this.dev.lineupEnts = ids.map((id, i) => {
+          const base = id === 'tongas' ? { id: 'tongas', name: 'TONGAS', color: '#ffea00', visual: window.TONGAS_DATA.visual } : window.ROSTER.find(h => h.id === id);
+          return { ...base, x: (i - 2.5) * 1.85, z: 10.0, vx: 0, vz: 0, facing: 1, swingSide: 1, walk: 0, moving: false, jumpY: 0, jumpVy: 0, torsoTwist: 0, stamina: 100, maxStamina: 100, breathPhase: i * 0.7, charge: 0, swing: 0, diveT: 0, recoverT: 0, wallBlockT: 0, pose: 'IDLE', phase: 1, guardBrokenT: 0, energy: 0, contactFlash: 0 };
+        });
+        this.ball.held = true; this.ball.y = -5; return;
+      }
+      this.dev.lineup = false; this.dev.action = act; this.dev.actionT = 0; this.dev.feedHitDone = false;
+      const p = this.player, b = this.ball;
+      p.x = 0; p.z = 10.0; p.vx = 0; p.vz = 0; p.jumpY = 0; p.jumpVy = 0; p.diveT = 0; p.recoverT = 0;
+      p.wallBlockT = 0; p.levitateT = 0; p.isLevitating = false; p.swing = 0; p.charge = 0;
+      p.preServeAnim = null; p.serveTossActive = false; p.contactWorld = null; p.pose = 'IDLE'; p.stamina = p.maxStamina;
+      this.preServeT = 0; this.franTossT = 0; this.serveDropBounced = false; this._lastTapStep = -1;
+      this.floorCracks = []; this.particles = []; this.impactRings = []; this.afterimages = []; this.bossPuddles = []; this.decoys = [];
+      b.trail = []; b.element = null; b.isGlassBreaker = false; b.isFinisher = false; b.held = true; b.y = -5;
+
+      if (act === 'clash') {
+        this.dev.camAngle = 0; this.dev.autoOrbit = false;
+        this.tongas.x = 0; this.tongas.z = -12.0; this.tongas.phase = 3;
+        b.held = false; b.x = 0.2; b.y = 1.18; b.z = 9.3; b.color = '#ff2a00'; b.isGlassBreaker = true;
+        this._startPowerClash(true); return;
+      }
+      if (act === 'preserve') {
+        p.preServeAnim = PRESERVE_BY_HERO[p.id] || 'bounce'; p.pose = 'PRE_SERVE'; b.held = true;
+      } else if (act === 'serve_norm' || act === 'serve_max') {
+        p.serveTossActive = true; p.pose = 'PREP'; b.held = true;
+        const anc = R3D.prepareCharacterRig(p, 'back', p.id !== 'tongas', this.time);
+        b.x = anc ? anc.lHand.x : -0.35; b.z = anc ? anc.lHand.z : 9.6;
+        b.y = anc ? anc.lHand.y : 1.15; b.vy = p.id === 'fran' ? 0 : -1.2;
+      } else if (['forehand', 'backhand', 'low', 'smash', 'power'].includes(act)) {
+        const side = act === 'backhand' ? -1 : 1; p.swingSide = side;
+        const T = act === 'smash' ? 0.92 : 0.72, tx = side * 0.66, tz = 9.45;
+        const ty = act === 'low' ? 0.44 : (act === 'smash' ? 2.25 : 1.08);
+        b.held = false; b.lastHitter = 'BOSS'; b.bouncesOnSide = 1; b.color = '#e6ff3b'; b.spinX = 0; b.effG = BASE_G;
+        b.x = -side * 1.1; b.z = act === 'smash' ? -4.5 : -2.2; b.y = 1.65;
+        b.vx = (tx - b.x) / T; b.vz = (tz - b.z) / T; b.vy = (ty - b.y + 0.5 * BASE_G * T * T) / T;
+      } else if (act === 'shift') {
+        p.diveCd = 0; this._triggerHeroShift(1, 0);
+      } else if (act === 'ascended') {
+        const charInfo = (this.dev.charId === 'tongas' || this.dev.charId === 'supertongas') ? window.TONGAS_DATA : p;
+        this._queueCutIn({ charData: charInfo, sub: `★★★ ASCENSIÓN · ${charInfo.name} ★★★`, title: ASCENDED_TITLES[p.id] || '¡¡ROMPE CRISTALES!!', dur: 1.1, mode: 'ascended', isSaiyan: this.dev.charId === 'supertongas' });
+      }
+    }
+
+    _updateDevMode(rawDt) {
+      const dt = this.dev.slow ? rawDt * 0.35 : rawDt;
+      const d = this.dev, p = this.player, b = this.ball;
+      d.actionT += dt;
+      if (d.autoOrbit) d.camAngle += rawDt * 0.75;
+
+      const dist = d.lineup ? 11.4 : (d.action === 'power' ? 9.5 : 6.4);
+      const camY = d.lineup ? 3.4 : (d.action === 'power' ? 4.8 : 2.9);
+      R3D.cam.x = Math.sin(d.camAngle) * dist; R3D.cam.z = 10.0 + Math.cos(d.camAngle) * dist;
+      R3D.cam.y = camY; R3D.cam.yaw = d.camAngle; R3D.cam.pitch = Math.atan2(camY - 1.05, dist); R3D.cam.roll = 0; R3D.cam.fovScale = 1.05;
+
+      if (d.lineup) { for (const e of d.lineupEnts) e.breathPhase += dt * 3.5; return; }
+
+      if (p.swing > 0) p.swing = Math.max(0, p.swing - dt * 3.4);
+      if (p.wallBlockT > 0) p.wallBlockT = Math.max(0, p.wallBlockT - dt);
+      if (p.diveT > 0) {
+        p.diveT = Math.max(0, p.diveT - dt); p.x = Math.max(-4.5, Math.min(4.5, p.x + p.diveVx * dt * 0.45));
+        if (p.diveT <= 0) p.recoverT = p.diveStyle === 'leafDash' ? 0.08 : (p.diveStyle === 'agileDive' ? 0.22 : 0.40);
+      } else if (p.recoverT > 0) p.recoverT = Math.max(0, p.recoverT - dt);
+
+      if (p.levitateT > 0) {
+        p.levitateT = Math.max(0, p.levitateT - dt); p.isLevitating = true; p.jumpY += (1.18 - p.jumpY) * Math.min(1, dt * 10);
+        if (p.levitateT <= 0) { p.isLevitating = false; p.jumpVy = -1.5; }
+      } else if (p.jumpY > 0 || p.jumpVy > 0) {
+        p.jumpVy -= 18 * dt; p.jumpY = Math.max(0, p.jumpY + p.jumpVy * dt); if (p.jumpY === 0) p.jumpVy = 0;
+      }
+      p.breathPhase += dt * 3.5;
+
+      if (d.action === 'walk') {
+        p.moving = true; p.vz = -4.0; p.walk += dt * 6.8; p.pose = 'WALK';
+      } else if (d.action === 'run') {
+        p.moving = true; p.vz = -7.5; p.walk += dt * 11.5; p.pose = 'RUN';
+      } else if (d.action === 'preserve') {
+        this.preServeT += dt; this._updatePreServeBall(p, 'back', p.id !== 'tongas', p.preServeAnim || 'bounce', dt);
+      } else if (d.action === 'serve_norm' || d.action === 'serve_max') {
+        if (b.held) {
+          const anc = R3D.prepareCharacterRig(p, 'back', p.id !== 'tongas', this.time);
+          if (anc && anc.lHand) { b.x = anc.lHand.x; b.z = anc.lHand.z; }
+          if (p.id === 'fran') {
+            b.y = (anc ? anc.lHand.y : 1.4) + 0.45 + Math.sin(d.actionT * 5) * 0.1;
+            if (d.actionT > 0.62) { this.serveSide = 1; this.serveLane = 0; this._servePlayer(d.action === 'serve_max' ? 0.96 : 0.40); this.state = 'DEV'; }
+          } else {
+            b.vy -= BASE_G * (p.arch ? p.arch.dropG : 0.70) * dt; b.y += b.vy * dt;
+            if (b.y <= 0.06 && !this.serveDropBounced) { b.y = 0.06; b.vy = 4.9; this.serveDropBounced = true; window.sfx.floor(0.65); }
+            if (this.serveDropBounced && b.y >= 1.02 && b.vy <= 0.8) { this.serveSide = 1; this.serveLane = 0; this._servePlayer(d.action === 'serve_max' ? 0.96 : 0.40); this.state = 'DEV'; }
+          }
+        }
+      } else if (['forehand', 'backhand', 'low', 'smash', 'power'].includes(d.action) && !d.feedHitDone) {
+        if (b.z > 2.5) p.charge = Math.min(0.92, (b.z - 2.5) / 6.8);
+        if (b.z >= 9.30) {
+          d.feedHitDone = true; const dir = d.action === 'backhand' ? -0.6 : 0.6;
+          if (d.action === 'power') { p.energy = 100; p.finisherReady = false; this._hitBallPlayer('power', dir, 0, true, 0.5); }
+          else this._hitBallPlayer('topspin', dir, 0, false, 0.5);
+          this.state = 'DEV';
+        }
+      }
+
+      if (p.swing > 0) p.pose = p.hitPose || 'HIT_MID';
+      else if (p.diveT > 0) p.pose = 'DIVE';
+      else if (d.action === 'walk') p.pose = 'WALK';
+      else if (d.action === 'run') p.pose = 'RUN';
+      else if (d.action === 'preserve') p.pose = 'PRE_SERVE';
+      else if (p.serveTossActive || p.charge > 0.05) p.pose = 'PREP';
+      else p.pose = 'IDLE';
+
+      this._updateDecoys(dt);
+      for (let i = this.bossPuddles.length - 1; i >= 0; i--) { this.bossPuddles[i].life -= dt; if (this.bossPuddles[i].life <= 0) this.bossPuddles.splice(i, 1); }
+
+      if (b && !b.held && b.y > -2) {
+        const prevZ = b.z;
+        b.trail.push({ x: b.x, y: b.y, z: b.z }); if (b.trail.length > 14) b.trail.shift();
+        b.vx += b.spinX * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.vy -= (b.effG || BASE_G) * dt; b.y += b.vy * dt;
+        this._checkPowerMidFlight(prevZ, b);
+        if (b.y <= 0) {
+          b.y = 0; b.bouncesOnSide++; window.sfx.floor(Math.abs(b.vy) / 10);
+          this._triggerPowerBounceEffects(b);
+          b.vy = Math.abs(b.vy) * (b.element === 'water' ? 0.34 : 0.68);
+          this.bounceMarks.push({ x: b.x, z: b.z, color: b.color, life: 1.0, maxLife: 1.0, splash: b.element === 'water' });
+        }
+        if (Math.abs(b.x) > C.HW - 0.25) {
+          b.x = Math.sign(b.x) * (C.HW - 0.25); b.vx *= -1.05; window.sfx.wall(0.95, Math.abs(b.z) < 9.8);
+          this.wallRipples.push({ x: Math.sign(b.x) * C.HW, y: b.y, z: b.z, side: b.x < 0 ? 'left' : 'right', color: b.color, life: 0.5, maxLife: 0.5 });
+          this._burst3D(b.x, b.y, b.z, b.color, 12, 5);
+        }
+        if (b.z < -C.WALL_Z) { window.sfx.wall(1.0, false); b.held = true; }
+      }
+    }
+
+    _bindInputs() {
+      window.addEventListener('keydown', (e) => {
+        window.sfx.unlock();
+        if (e.code === 'F9') { return; }
+        if (e.code === 'F7') {
+          e.preventDefault();
+          const px = R3D.togglePixelMode ? R3D.togglePixelMode() : false;
+          this._toast(px ? '👾 MODO HI-BIT PIXEL ART (60 FPS)' : '✨ MODO CÓMIC HD', '#00f3ff', 0, 3.4, 0);
+          return;
+        }
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+        this.keys[e.code] = true;
+        if (e.code === 'KeyM') window.sfx.toggleMute();
+        if ((this.state === 'DIALOGUE' || this.state === 'FINALE_DIALOGUE') && (e.code === 'Space' || e.code === 'Enter')) this._advanceDialogue();
+        else if (this.state === 'TUTORIAL' && (e.code === 'Space' || e.code === 'Enter')) this._beginMatch();
+        else if (this.state === 'END' && e.code === 'KeyR') this.startQuickRematch();
+      });
+      window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+      window.addEventListener('blur', () => { this.keys = {}; });
+
+      canvas.addEventListener('mousedown', (e) => {
+        window.sfx.unlock();
+        if (this.state === 'DIALOGUE' || this.state === 'FINALE_DIALOGUE') { this._advanceDialogue(); return; }
+        if (e.button === 0) this.keys['MouseLeft'] = true;
+        if (e.button === 2) this.keys['MouseRight'] = true;
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) this.keys['MouseLeft'] = false;
+        if (e.button === 2) this.keys['MouseRight'] = false;
+      });
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      document.getElementById('dialogue-box').addEventListener('click', () => this._advanceDialogue());
+      document.getElementById('btn-start-match').addEventListener('click', () => this._beginMatch());
+      document.getElementById('btn-rematch').addEventListener('click', () => this.startQuickRematch());
+      document.getElementById('btn-change-char').addEventListener('click', () => {
+        window.sfx.stopMusic();
+        document.getElementById('end-overlay').classList.add('hidden');
+        document.getElementById('screen-select').classList.remove('hidden');
+        this.state = 'SELECT';
+      });
+      document.getElementById('btn-mute').addEventListener('click', () => { window.sfx.unlock(); window.sfx.toggleMute(); });
+    }
+
+    _justPressed(code) { return !!(this.keys[code] && !this.prevKeys[code]); }
+    _justReleased(code) { return !!(!this.keys[code] && this.prevKeys[code]); }
+    _syncKeys() { this.prevKeys = { ...this.keys }; }
+
+    _initEntities() {
+      const h = this.heroCfg, arch = ARCHETYPES[h.id] || ARCHETYPES.poke;
+      this.player = {
+        ...h, arch,
+        x: 3.8, z: 14.8, vx: 0, vz: 0, facing: 1, swingSide: 1, walk: 0, moving: false,
+        speed3d: (h.speed / 38) * arch.speedMult, reach3d: (h.reach / 20.5) + arch.reachBonus,
+        jumpY: 0, jumpVy: 0, torsoTwist: 0, maxStamina: arch.maxStamina, stamina: arch.maxStamina, breathPhase: 0,
+        aimX: 0, aimLocked: false, lastDirX: 0, lastDirT: 0,
+        charge: 0, chargeType: 'topspin', lungeT: 0, lungeVx: 0, lungeVz: 0,
+        swing: 0, swingBuf: 0, swingBufType: 'topspin', swingCd: 0,
+        diveT: 0, diveStyle: 'agileDive', recoverT: 0, diveCd: 0, diveVx: 0, diveVz: 0, diveDir: 1,
+        wallBlockT: 0, netRushT: 0, energy: 40, slowT: 0, pose: 'IDLE', hitPose: 'HIT_MID',
+        contactFlash: 0, contactWorld: null, isLevitating: false, levitateT: 0,
+        preServeAnim: null, preServeNorm: 0, preServeSpin: 0, franPreStage: 'catch', serveTossActive: false,
+        lookBall: null, finisherReady: false
+      };
+      this.tongas = {
+        id: 'tongas', color: '#ffea00', visual: window.TONGAS_DATA.visual,
+        x: -4.2, z: -14.2, vx: 0, vz: 0, facing: -1, swingSide: -1, walk: 0, moving: false,
+        jumpY: 0, jumpVy: 0, torsoTwist: 0, stamina: 100, breathPhase: 1.5,
+        smashWarn: 0, rushNetT: 0, hesitateT: 0, slipT: 0, decoyX: 0, decoyT: 0,
+        swing: 0, guard: 100, maxGuard: 100, guardBrokenT: 0,
+        energy: 0, phase: 1, climaxDuel: false, pose: 'IDLE', hitPose: 'HIT_MID',
+        contactFlash: 0, contactWorld: null, preServeAnim: null, preServeNorm: 0,
+        serveTossActive: false, lookBall: null, stunT: 0, dashT: 0, dashCd: 2.0, dashVx: 0,
+        diveT: 0, recoverT: 0, diveDir: 1
+      };
+      this.phase = 1; this.climaxDuel = false; this.clash.active = false;
+      this.saiyanTeleportsLeft = 4;
+      this.finaleCine = { active: false, step: 'FLIGHT', t: 0, whiteFlash: 0, blackCut: 0, startX: 0, startZ: 0 };
+      this.decoys = []; this.hazards = []; this.bossPuddles = []; this.wallRipples = []; this.impactRings = [];
+      this.skidMarks = []; this.bounceMarks = []; this.floorCracks = []; this.glassCracks = [];
+      this.afterimages = []; this.particles = []; this.toasts = []; this.cutInQueue = [];
+      this.cutIn = { timer: 0, maxTimer: 0.7, charData: null, sub: '', title: '', mode: 'standard', isSaiyan: false };
+      this.tongasBubble = { text: '', timer: 0 };
+      this.pScore = 0; this.bScore = 0; this.rally = 0; this.maxRally = 0; this.perfectHits = 0;
+      this.matchTime = 0; this.crowdExcite = 0; this.blackoutT = 0; this.weakBannerT = 0;
+      this.lastPlayerCorner = 0; this.sameCornerStreak = 0; this.tongasPowerCycle = 0;
+      this._resetBall('PLAYER');
+    }
+
+    _resetBall(side) {
+      this.server = side;
+      this.serveSide = ((this.pScore + this.bScore) % 2 === 0) ? 1 : -1;
+      this.serveStep = 'READY'; this._lastTapStep = -1; this.preServeT = 0; this.franTossT = 0;
+      this.serveDropBounced = false; this.serveStrikeQueued = false; this.serveLane = 0;
+      this.rally = 0; this.decoys = []; this.blackoutT = 0; this.clash.active = false;
+
+      const p = this.player, t = this.tongas;
+      p.stamina = p.maxStamina; p.recoverT = 0; p.diveT = 0; p.wallBlockT = 0; p.netRushT = 0; p.charge = 0;
+      p.aimX = 0; p.aimLocked = false; p.preServeAnim = null; p.serveTossActive = false; p.franPreStage = 'catch';
+      p.isLevitating = false; p.levitateT = 0; p.jumpY = 0; p.jumpVy = 0; p.vx = 0; p.vz = 0; p.pose = 'IDLE'; p.contactWorld = null;
+
+      t.stamina = 100; t.smashWarn = 0; t.rushNetT = 0; t.hesitateT = 0; t.decoyT = 0; t.jumpY = 0; t.jumpVy = 0;
+      t.vx = 0; t.vz = 0; t.pose = 'IDLE'; t.preServeAnim = null; t.serveTossActive = false; t.contactWorld = null;
+
+      if (side === 'PLAYER') { p.x = this.serveSide * 4.0; p.z = 13.8; t.x = -this.serveSide * 4.4; t.z = -14.2; }
+      else { t.x = -this.serveSide * 3.8; t.z = -14.4; p.x = this.serveSide * 4.2; p.z = 14.4; }
+
+      const h = side === 'PLAYER' ? p : t;
+      this.ball = {
+        x: h.x + 0.45, y: 1.15, z: h.z + (side === 'PLAYER' ? -0.65 : 0.65),
+        vx: 0, vy: 0, vz: 0, spinX: 0, effG: BASE_G, shotType: 'topspin',
+        flightTotal: 1.0, squashT: 0, clingT: 0, held: true, lastHitter: side,
+        bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false,
+        power: null, bossPower: null, panaderoDropped: false,
+        isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false,
+        element: null, serveFx: null, serveBlinkDone: false, teleportedCounter: false,
+        fairySplitDone: false, leafBreakDone: false, waterWaveDone: false, fightQuakeDone: false,
+        wallBoost: false, color: '#e6ff3b', trail: [], blinkDone: false, cableBoost: false, isOverdrive: false
+      };
+      p.lookBall = this.ball; t.lookBall = this.ball;
+    }
+
+    startFromIntro(heroCfg) {
+      this.heroCfg = heroCfg; this.dev.active = false;
+      const pan = document.getElementById('dev-panel'); if (pan) pan.style.display = 'none';
+      R3D.cam.yaw = 0;
+      document.getElementById('screen-select').classList.add('hidden');
+      document.getElementById('end-overlay').classList.add('hidden');
+      this._initEntities();
+      this.player.x = 0; this.player.z = 21.0; this.player.pose = 'WALK';
+      this.introT = 0; this.state = 'INTRO';
+      window.sfx.shipLand();
+    }
+
+    startQuickRematch() {
+      document.getElementById('end-overlay').classList.add('hidden');
+      document.getElementById('dialogue-box').classList.add('hidden');
+      R3D.cam.yaw = 0; this._initEntities();
+      this.state = 'SERVE'; this.freezeT = 0.15;
+      window.sfx.playPhaseMusic(1);
+      this._toast(`🔥 ${this.player.name} (${this.player.arch.serveLbl}) · [F7] Pixel/HD`, this.player.color);
+    }
+
+    _startDialogue() {
+      this.state = 'DIALOGUE'; const T = window.TONGAS_DATA;
+      this.dialogueQueue = [
+        { speaker: T.name, data: T, mood: 'normal', text: T.introLines[0] },
+        { speaker: this.heroCfg.name, data: this.heroCfg, mood: 'normal', text: this.heroCfg.introLine },
+        { speaker: T.name, data: T, mood: 'normal', text: T.introLines[1] }
+      ];
+      this.dialogueIdx = 0; this._renderDialogue();
+      document.getElementById('dialogue-box').classList.remove('hidden');
+    }
+
+    _startFinaleDialogue() {
+      this.state = 'FINALE_DIALOGUE'; const T = window.TONGAS_DATA;
+      this.dialogueQueue = [
+        { speaker: T.name, data: T, mood: 'defeated', text: 'Tsk... mirá cómo me dejaste el cristal, hermano. Un desastre...' },
+        { speaker: this.heroCfg.name, data: this.heroCfg, mood: 'normal', text: '¡Se terminó, Tongas! El primer fragmento del Corazón es nuestro.' },
+        { speaker: T.name, data: T, mood: 'defeated', text: 'Eh, pará un poco, no te agrandes. La verdad... te dejé ganar para ver si estaban listos para lo que viene.' },
+        { speaker: T.name, data: T, mood: 'defeated', text: 'Llevate el fragmento. Pero en la revancha no me guardo nada, ¿eh?' }
+      ];
+      this.dialogueIdx = 0; this._renderDialogue();
+      document.getElementById('dialogue-box').classList.remove('hidden');
+    }
+
+    _renderDialogue() {
+      const d = this.dialogueQueue[this.dialogueIdx];
+      document.getElementById('dlg-speaker').textContent = d.speaker;
+      document.getElementById('dlg-speaker').style.color = d.data.color;
+      document.getElementById('dlg-text').textContent = d.text;
+      window.drawAnimePortrait(document.getElementById('dlg-portrait'), d.data, false, d.mood || 'normal');
+      window.sfx.beep();
+    }
+
+    _advanceDialogue() {
+      this.dialogueIdx++;
+      if (this.dialogueIdx < this.dialogueQueue.length) { this._renderDialogue(); return; }
+      document.getElementById('dialogue-box').classList.add('hidden');
+      if (this.state === 'FINALE_DIALOGUE') this._openEndOverlay(true);
+      else if (!this.tutorialSeen) { this.state = 'TUTORIAL'; document.getElementById('tutorial-overlay').classList.remove('hidden'); }
+      else this._beginMatch();
+    }
+
+    _beginMatch() {
+      this.tutorialSeen = true;
+      document.getElementById('tutorial-overlay').classList.add('hidden');
+      this._resetBall('PLAYER');
+      this.state = 'SERVE'; this.freezeT = 0.15;
+      window.sfx.playPhaseMusic(1);
+      this._toast(`🎾 ESTADIO MIAMI DESPEDIDA · [F7] PIXEL / HD`, '#ffea00');
+    }
+
+    // === PEGAR PARTE 2 JUSTO DEBAJO DE ESTA LÍNEA ===
+_queueCutIn(item) { if (this.cutIn.timer <= 0) this._startCutIn(item); else this.cutInQueue.push(item); }
+    _startCutIn(item) {
+      const dur = item.dur || 0.68;
+      this.cutIn = { timer: dur, maxTimer: dur, charData: item.charData, sub: item.sub || '', title: item.title || '', mode: item.mode || 'standard', isSaiyan: !!item.isSaiyan, onDone: item.onDone || null };
+      if (item.onStart) item.onStart();
+    }
+    _triggerAnimeCutIn(charData, sub, title, dur = 0.68, mode = 'standard', isSaiyan = false) {
+      this._queueCutIn({ charData, sub, title, dur, mode, isSaiyan });
+    }
+    _shake(mag, dur) { this.shakeMag = Math.max(this.shakeMag, mag); this.shakeT = Math.max(this.shakeT, dur); }
+
+    _burst3D(x, y, z, color, count = 12, spd = 5) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, v = spd * (0.4 + Math.random() * 0.8);
+        this.particles.push({ x, y, z, vx: Math.cos(a) * v, vy: 1.4 + Math.random() * 4.0, vz: Math.sin(a) * v, life: 0.35 + Math.random() * 0.25, maxLife: 0.6, color, size: 2.5 + Math.random() * 2.5 });
+      }
+    }
+
+    _addFloorCrack(x, z, r = 1.45, glow = 'rgba(255, 220, 40, 0.7)') {
+      const branches = [], count = 6 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < count; i++) {
+        const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35, len = r * (0.85 + Math.random() * 0.9), midA = a + (Math.random() - 0.5) * 0.35;
+        branches.push({ mx: Math.cos(midA) * len * 0.5, mz: Math.sin(midA) * len * 0.5, dx: Math.cos(a) * len, dz: Math.sin(a) * len });
+      }
+      this.floorCracks.push({ x, z, r, glow, branches });
+      if (this.floorCracks.length > 20) this.floorCracks.shift();
+      window.sfx.floorCrack();
+    }
+
+    _addGlassCrack(x, y, z, side = 'back', big = false) {
+      this.glassCracks.push({ x, y: Math.max(0.6, Math.min(3.8, y)), z, side, big, seed: Math.random() * 6.28 });
+      if (this.glassCracks.length > 10) this.glassCracks.shift();
+    }
+
+    _toast(text, color = '#ffea00', x = 0, y = 3.1, z = 0) { this.toasts.push({ text, color, x, y, z, life: 1.55, maxLife: 1.55 }); }
+    _triggerSplitStep(ent) { if (ent && ent.jumpY <= 0.05 && ent.diveT <= 0 && ent.recoverT <= 0) { ent.jumpY = 0.04; ent.jumpVy = 2.6; } }
+
+    _launchBallistic(tx, tz, flightTime, spinX = 0, netClear = 0.44, shotType = 'topspin') {
+      const b = this.ball, T = Math.max(0.46, flightTime);
+      const effG = shotType === 'topspin' ? BASE_G * 1.15 : (shotType === 'slice' ? BASE_G * 0.78 : BASE_G);
+      b.effG = effG; b.shotType = shotType; b.y = Math.max(0.45, b.y); b.flightTotal = T; b.squashT = 0.14;
+      b.vz = (tz - b.z) / T;
+      b.vx = (tx - b.x - 0.5 * spinX * T * T) / T;
+      b.vy = (0 - b.y + 0.5 * effG * T * T) / T;
+      b.spinX = spinX;
+      if ((b.z > 0 && tz < 0) || (b.z < 0 && tz > 0)) {
+        const tNet = (0 - b.z) / b.vz;
+        const yAtNet = b.y + b.vy * tNet - 0.5 * effG * tNet * tNet;
+        if (yAtNet < C.NET_H + netClear) b.vy += ((C.NET_H + netClear + 0.08) - yAtNet) / Math.max(0.14, tNet);
+      }
+    }
+
+    _predictLanding() {
+      const b = this.ball;
+      if (!b || b.held || b.bouncesOnSide >= 1) return null;
+      const g = b.effG || BASE_G, t = (b.vy + Math.sqrt(b.vy * b.vy + 2 * g * Math.max(0, b.y))) / g;
+      if (!Number.isFinite(t) || t <= 0 || t > 3.8) return null;
+      let px = b.x + b.vx * t + 0.5 * b.spinX * t * t, pz = b.z + b.vz * t;
+      px = Math.max(-C.HW + 0.25, Math.min(C.HW - 0.25, px));
+      pz = Math.max(-C.WALL_Z, Math.min(C.WALL_Z, pz));
+      return { x: px, z: pz, timeLeft: t, totalTime: b.flightTotal || 1.0, inSweetSpot: Math.hypot(px - this.player.x, pz - this.player.z) <= this.player.reach3d * 0.90 };
+    }
+
+    _startPowerClash(fromDev = false) {
+      const p = this.player, b = this.ball;
+      p.contactWorld = { x: b.x, y: b.y, z: b.z };
+      p.swing = 0.85; p.hitPose = 'HIT_MID'; p.contactFlash = 0.22;
+      if (!fromDev && !this.climaxDuel) p.energy = Math.max(0, p.energy - 50);
+      this.clash = {
+        active: true, fromDev, x: b.x, y: Math.max(1.15, b.y), z: b.z,
+        push: 0.46, timeLeft: 2.35, playerCol: p.arch ? p.arch.elemCol : p.color, bossCol: '#ff2a00'
+      };
+      this.state = 'CLASH';
+      window.sfx.clashStart(); this._shake(16, 0.45);
+      this._triggerAnimeCutIn(this.heroCfg, '⚔️ ¡¡CHOQUE DE PODERES!! ⚔️', '¡DEVOLVÉSELO CON TODO!!', 0.58, 'smash', false);
+    }
+
+    _updatePowerClash(rawDt) {
+      const cl = this.clash, p = this.player, b = this.ball;
+      cl.timeLeft -= rawDt; cl.push -= rawDt * 0.26;
+      const mash = this._justPressed('Space') || this._justPressed('MouseLeft') || this._justPressed('KeyE') || this._justPressed('KeyJ');
+      if (mash) {
+        cl.push += 0.115; p.contactFlash = 0.12;
+        window.sfx.clashTick(cl.push); this._shake(9, 0.12);
+        this._burst3D(cl.x, cl.y, cl.z, cl.playerCol, 8, 6.5);
+      }
+      cl.push = Math.max(0.02, Math.min(1.0, cl.push));
+
+      R3D.cam.yaw = 0;
+      R3D.cam.x += (cl.x * 0.55 - R3D.cam.x) * Math.min(1, rawDt * 8);
+      R3D.cam.z += ((cl.z + 8.5) - R3D.cam.z) * Math.min(1, rawDt * 7);
+      R3D.cam.y += (3.6 - R3D.cam.y) * Math.min(1, rawDt * 7);
+      R3D.cam.fovScale += (1.18 - R3D.cam.fovScale) * Math.min(1, rawDt * 6);
+
+      if (cl.push >= 0.98 || cl.push <= 0.04 || cl.timeLeft <= 0) {
+        const won = cl.push >= 0.52; cl.active = false;
+        window.sfx.clashExplode(won); this._shake(24, 0.55);
+        this.impactRings.push({ x: cl.x, y: cl.y, z: cl.z, color: won ? cl.playerCol : '#ff2a00', life: 0.55, maxLife: 0.55, big: true });
+        this._burst3D(cl.x, cl.y, cl.z, won ? cl.playerCol : '#ff2a00', 34, 9.5);
+
+        if (won) {
+          p.swing = 1.0; p.hitPose = 'AERIAL_SMASH'; p.jumpY = 0.14; p.jumpVy = 5.8;
+          this._addFloorCrack(p.x, p.z, 1.8, cl.playerCol);
+          this._launchBallistic(this.tongas.x * 0.5, -15.6, 0.62, 0, 0.30, 'topspin');
+          Object.assign(b, { lastHitter: 'PLAYER', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isGlassBreaker: false, isOverdrive: true, power: p.id, element: p.arch.elem, color: '#ffea00', clingT: 0.05 });
+          this.tongas.stunT = 0.75; this.tongas.guard = 0; this.tongas.guardBrokenT = 2.6;
+          this.crowdExcite = 1.0; window.sfx.crowdCheer(true);
+          this._toast('💥 ¡¡CHOQUE GANADO!! ¡¡SE LO DEVOLVISTE!!', '#ffea00', cl.x, 3.0, cl.z);
+          if (this.phase === 3 && !this.climaxDuel && this.pScore >= WIN_SCORE - 1 && !this.player.finisherReady) {
+            this._unlockAscensionFinisher('¡CHOQUE GANADO!');
+          }
+        } else {
+          p.vx = Math.sign(p.x - cl.x || 1) * 11; p.vz = 9.5; p.recoverT = 0.50;
+          b.vx = (p.x - cl.x) * 2; b.vz = 26; b.vy = 1.2; b.isGlassBreaker = true; b.lastHitter = 'BOSS';
+          this._toast('💀 ¡TONGAS GANÓ EL CHOQUE!', '#ff3838', cl.x, 2.8, cl.z);
+        }
+        this.state = cl.fromDev ? 'DEV' : 'PLAY';
+      }
+    }
+
+    _checkPowerMidFlight(prevZ, b) {
+      if (prevZ >= 0 && b.z < 0) {
+        if (b.power === 'fran' && !b.blinkDone) {
+          b.blinkDone = true;
+          this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: '#c084fc', life: 0.42, maxLife: 0.42 });
+          this._burst3D(b.x, b.y, b.z, '#c084fc', 16, 5.5);
+          b.x = Math.max(-C.HW + 1.4, Math.min(C.HW - 1.4, -b.x * 0.78));
+          this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: '#00f3ff', life: 0.42, maxLife: 0.42 });
+          this._burst3D(b.x, b.y, b.z, '#00f3ff', 16, 5.5);
+          window.sfx.teleport();
+        } else if (b.serveFx === 'fran' && !b.serveBlinkDone) {
+          b.serveBlinkDone = true;
+          this._burst3D(b.x, b.y, b.z, '#c084fc', 16, 5.5);
+          b.x = Math.max(-C.HW + 1.3, Math.min(C.HW - 1.3, b.x + (b.x >= 0 ? -2.2 : 2.2)));
+          this._burst3D(b.x, b.y, b.z, '#00f3ff', 16, 5.5);
+          window.sfx.teleport();
+        } else if (b.power === 'poke' && !b.fairySplitDone) {
+          b.fairySplitDone = true; window.sfx.fairyChime();
+          const fakeSide = b.x >= 0 ? -1 : 1, fakeTargetX = fakeSide * (5.5 + Math.random() * 2.5);
+          this.tongas.decoyX = fakeTargetX; this.tongas.decoyT = 0.68;
+          this.decoys.push(
+            { x: b.x, y: b.y, z: b.z, vx: (fakeTargetX - b.x) * 1.4, vy: b.vy + 0.6, vz: b.vz * 1.06, life: 0.95, maxLife: 0.95, color: '#ff77cc', kind: 'fairy' },
+            { x: b.x, y: b.y, z: b.z, vx: (fakeTargetX * 0.45 - b.x) * 1.3, vy: b.vy + 1.0, vz: b.vz * 0.94, life: 0.90, maxLife: 0.90, color: '#fef08a', kind: 'fairy' }
+          );
+          b.vx = -fakeSide * 6.2; b.vz *= 0.80; b.spinX = -fakeSide * 5.5;
+          this._burst3D(b.x, b.y, b.z, '#ff77cc', 18, 6);
+          this._toast('✨ ¡ESPEJISMO HADA!', '#ff77cc', b.x, 2.5, b.z);
+        }
+      }
+    }
+
+    _triggerPowerBounceEffects(b) {
+      if (b.z >= 0) return;
+      if (b.power === 'randy' && !b.leafBreakDone) {
+        b.leafBreakDone = true; window.sfx.leafBurst();
+        const wallDir = b.x >= 0 ? 1 : -1;
+        b.vx = wallDir * 15.5; b.vz *= 0.62; b.vy = Math.max(4.6, Math.abs(b.vy) * 0.85); b.cableBoost = true;
+        this.impactRings.push({ x: b.x, y: 0.2, z: b.z, color: '#2ed573', life: 0.45, maxLife: 0.45, big: true });
+        this._burst3D(b.x, 0.35, b.z, '#2ed573', 22, 6.8);
+        this._toast('🍃 ¡QUIEBRE DE HOJAS 90°!', '#2ed573', b.x, 2.3, b.z);
+      } else if (b.power === 'cesar' && !b.fightQuakeDone) {
+        b.fightQuakeDone = true;
+        this._addFloorCrack(b.x, b.z, 2.2, '#dc2626');
+        this.impactRings.push({ x: b.x, y: 0.25, z: b.z, color: '#dc2626', life: 0.50, maxLife: 0.50, big: true });
+        this._burst3D(b.x, 0.35, b.z, '#fbbf24', 22, 7.2); this._shake(16, 0.32);
+        if (!this.climaxDuel) {
+          this.tongas.z = Math.max(-C.WALL_Z + 0.9, this.tongas.z - 3.6);
+          this._damageTongasGuard(42);
+          this.tongas.stunT = Math.max(this.tongas.stunT, 0.28);
+        }
+        this._toast('🥊 ¡ONDA SÍSMICA LUCHA!', '#dc2626', b.x, 2.6, b.z);
+      } else if (b.power === 'brock' && !b.waterWaveDone) {
+        b.waterWaveDone = true; window.sfx.waterSplash();
+        this.bossPuddles.push({ x: b.x, z: b.z, r: 3.1, life: 6.5 });
+        if (this.bossPuddles.length > 2) this.bossPuddles.shift();
+        this.impactRings.push({ x: b.x, y: 0.15, z: b.z, color: '#00e5ff', life: 0.48, maxLife: 0.48, big: true });
+        this._burst3D(b.x, 0.25, b.z, '#7dd3fc', 24, 6.2);
+        this._toast('🌊 ¡MAREJADA EN PISTA!', '#00e5ff', b.x, 2.4, b.z);
+      }
+    }
+
+    _checkPhaseTransitions() {
+      const t = this.tongas;
+      if (this.phase === 1 && this.pScore >= 4) {
+        this.phase = 2; t.phase = 2; t.energy = 60;
+        window.sfx.playPhaseMusic(2); window.sfx.power(true); this._shake(12, 0.35);
+        this._triggerAnimeCutIn({ ...window.TONGAS_DATA, color: '#ff2a85' }, '⚡ FASE 2 · SE TERMINÓ EL CALENTAMIENTO', '¡AHORA JUEGO EN SERIO!!', 0.90);
+      }
+      if (this.phase < 3 && this.pScore >= WIN_SCORE - 1) {
+        this.phase = 3; t.phase = 3; t.energy = 0; t.guard = 100; t.guardBrokenT = 0;
+        this.saiyanTeleportsLeft = 4;
+        this.hazards = []; this.decoys = []; this.blackoutT = 0;
+        window.sfx.playPhaseMusic(3); window.sfx.saiyanTransform(); this._shake(20, 0.65);
+        this._addFloorCrack(t.x, t.z, 2.3, 'rgba(255, 234, 0, 0.85)');
+        this._queueCutIn({ charData: { ...window.TONGAS_DATA, color: '#ffe600' }, title: '¡NO VAS A GANARME TAN FÁCIL!!', dur: 0.62, mode: 'eyes', isSaiyan: true, onStart: () => window.sfx.eyeFlash() });
+        this._queueCutIn({ charData: { ...window.TONGAS_DATA, color: '#ffe600' }, sub: '⚡ FASE 3 · SUPER TONGAS MODO SAIA ⚡', title: '¡VOY A EMPATARTE ESTO!!', dur: 0.95, mode: 'smash', isSaiyan: true });
+      }
+      if (this.phase === 3 && !this.climaxDuel && this.bScore >= WIN_SCORE - 1) {
+        this.climaxDuel = true; t.climaxDuel = true; this.player.energy = 0; this.player.finisherReady = false;
+        this.hazards = []; this.decoys = []; this.blackoutT = 0; this.weakBannerT = 3.8;
+        this._shake(14, 0.35); window.sfx.guardBreak();
+        this._triggerAnimeCutIn(this.heroCfg, '⚡ 11 - 11 · DUELO PURO SIN PODERES ⚡', '¡AGUANTÁ Y CARGÁ TU ASCENSIÓN!!', 1.05);
+      }
+    }
+
+    _loop(now) {
+      requestAnimationFrame((t) => this._loop(t));
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+      this.lastTime = now; this.time += rawDt;
+      try {
+        this._update(rawDt);
+        this._render();
+      } catch (err) {
+        console.error(err);
+        this._lastErr = String(err && err.message ? err.message : err);
+      }
+      this._syncKeys();
+    }
+
+    _update(rawDt) {
+      if (this.cutIn.timer > 0) {
+        this.cutIn.timer = Math.max(0, this.cutIn.timer - rawDt);
+        if (this.cutIn.timer <= 0) {
+          const cb = this.cutIn.onDone; this.cutIn.onDone = null;
+          if (cb) cb();
+          if (this.cutInQueue.length > 0) this._startCutIn(this.cutInQueue.shift());
+        }
+        return;
+      }
+
+      if (this.shakeT > 0) {
+        this.shakeT -= rawDt;
+        R3D.cam.shakeX = (Math.random() - 0.5) * this.shakeMag * 2;
+        R3D.cam.shakeY = (Math.random() - 0.5) * this.shakeMag * 2;
+      } else { R3D.cam.shakeX = 0; R3D.cam.shakeY = 0; this.shakeMag = 0; }
+
+      if (this.netShake > 0) this.netShake = Math.max(0, this.netShake - rawDt * 4);
+      if (this.crowdExcite > 0) this.crowdExcite = Math.max(0, this.crowdExcite - rawDt * 0.35);
+      if (this.blackoutT > 0) this.blackoutT = Math.max(0, this.blackoutT - rawDt);
+      if (this.weakBannerT > 0) this.weakBannerT = Math.max(0, this.weakBannerT - rawDt);
+      if (this.tongasBubble.timer > 0) this.tongasBubble.timer -= rawDt;
+      if (this.ball && this.ball.squashT > 0) this.ball.squashT = Math.max(0, this.ball.squashT - rawDt);
+      if (this.player && this.player.contactFlash > 0) this.player.contactFlash = Math.max(0, this.player.contactFlash - rawDt);
+      if (this.tongas && this.tongas.contactFlash > 0) this.tongas.contactFlash = Math.max(0, this.tongas.contactFlash - rawDt);
+
+      const decay = (arr) => { for (let i = arr.length - 1; i >= 0; i--) { arr[i].life -= rawDt; if (arr[i].life <= 0) arr.splice(i, 1); } };
+      decay(this.wallRipples); decay(this.impactRings); decay(this.afterimages); decay(this.skidMarks); decay(this.bounceMarks); decay(this.bossPuddles);
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.x += p.vx * rawDt; p.y = Math.max(0, p.y + p.vy * rawDt); p.z += p.vz * rawDt;
+        p.vy -= 12 * rawDt; p.life -= rawDt;
+        if (p.life <= 0) this.particles.splice(i, 1);
+      }
+      for (let i = this.toasts.length - 1; i >= 0; i--) {
+        this.toasts[i].y += 1.2 * rawDt; this.toasts[i].life -= rawDt;
+        if (this.toasts[i].life <= 0) this.toasts.splice(i, 1);
+      }
+
+      if (this.state === 'CLASH') { this._updatePowerClash(rawDt); return; }
+      if (this.state === 'DEV') { this._updateDevMode(rawDt); return; }
+      R3D.cam.yaw = 0;
+
+      if (['SELECT', 'DIALOGUE', 'TUTORIAL', 'FINALE_DIALOGUE', 'END'].includes(this.state)) return;
+      if (this.state === 'FINALE_CINE') { this._updateFinaleCinematic(rawDt); return; }
+
+      if (this.state === 'INTRO') {
+        this.introT += rawDt;
+        R3D.cam.x = Math.sin(this.introT * 1.0) * 1.4;
+        R3D.cam.z = 30.0 - Math.min(1, this.introT / 2.2) * 2.8;
+        R3D.cam.fovScale = 0.96 + Math.min(1, this.introT / 2.2) * 0.09;
+        if (this.introT > 1.15 && this.introT < 2.65) {
+          const u = Math.min(1, (this.introT - 1.15) / 1.45);
+          const ease = u * u * (3 - 2 * u);
+          this.player.z = 21.0 - ease * 6.2;
+          this.player.moving = u < 0.96;
+          this.player.vz = u < 0.96 ? -4.2 : 0;
+          this.player.pose = u < 0.96 ? 'WALK' : 'IDLE';
+          this.player.walk += rawDt * 6.4;
+        } else if (this.introT >= 2.65) {
+          this.player.moving = false; this.player.vz = 0; this.player.pose = 'IDLE'; this.player.z = 14.8;
+        }
+        if (this.introT >= 3.05) {
+          R3D.cam.x = 0; R3D.cam.z = 27.2; R3D.cam.fovScale = 1.05;
+          this._startDialogue();
+        }
+        return;
+      }
+
+      if (this.hitstop > 0) { this.hitstop -= rawDt; return; }
+      if (this.ball && this.ball.clingT > 0) { this.ball.clingT = Math.max(0, this.ball.clingT - rawDt); return; }
+
+      const dt = this.slowMo > 0 ? rawDt * 0.45 : rawDt;
+      if (this.slowMo > 0) this.slowMo = Math.max(0, this.slowMo - rawDt);
+
+      const ballBehindPull = (this.ball && !this.ball.held && this.ball.z > 14.5) ? Math.min(2.6, (this.ball.z - 14.5) * 0.65) : 0;
+      const wantCamX = this.player.x * 0.78 + (this.ball ? this.ball.x * 0.10 : 0);
+      const wantCamZ = 22.8 + Math.max(0, (this.player.z - 9.0) * 0.78) + ballBehindPull;
+      const wantCamY = 7.4 - Math.max(0, (14.8 - this.player.z) * 0.15);
+      const lobTilt = (this.ball && !this.ball.held && this.ball.y > 4.4) ? Math.min(0.075, (this.ball.y - 4.4) * 0.016) : 0;
+      const wantRoll = Math.max(-0.030, Math.min(0.030, -(this.player.vx || 0) * 0.0024));
+
+      R3D.cam.x += (wantCamX - R3D.cam.x) * Math.min(1, rawDt * 5.8);
+      R3D.cam.z += (wantCamZ - R3D.cam.z) * Math.min(1, rawDt * 4.6);
+      R3D.cam.y += (wantCamY - R3D.cam.y) * Math.min(1, rawDt * 4.6);
+      R3D.cam.pitch += ((0.345 - lobTilt) - R3D.cam.pitch) * Math.min(1, rawDt * 4.2);
+      R3D.cam.roll += (wantRoll - R3D.cam.roll) * Math.min(1, rawDt * 5.8);
+      R3D.cam.fovScale += ((this.player.charge > 0.25 ? 1.09 : (this.state === 'SERVE' ? 1.07 : 1.05)) - R3D.cam.fovScale) * Math.min(1, rawDt * 4.0);
+
+      if (this.state === 'POINT') {
+        this.freezeT -= rawDt;
+        if (this.freezeT <= 0) {
+          if (this._checkMatchEnd()) return;
+          this._resetBall(this.server); this._checkPhaseTransitions();
+          this.state = 'SERVE'; this.freezeT = this.server === 'BOSS' ? 0.95 : 0.15;
+        }
+        return;
+      }
+
+      this.matchTime += rawDt;
+      this.player.lookBall = this.ball; this.tongas.lookBall = this.ball;
+      this._updatePlayer(dt);
+      this._updateTongas(dt);
+
+      if (this.state === 'SERVE') {
+        this.freezeT -= rawDt;
+        if (this.server === 'PLAYER') {
+          this.tongas.preServeAnim = null; this.tongas.serveTossActive = false;
+          const hitNow = this._justPressed('Space') || this._justPressed('MouseLeft') || this._justPressed('KeyJ');
+          const ix = ((this.keys['KeyD'] || this.keys['ArrowRight']) ? 1 : 0) - ((this.keys['KeyA'] || this.keys['ArrowLeft']) ? 1 : 0);
+          if (this._justPressed('Digit1') || this._justPressed('KeyQ')) this.serveLane = -1;
+          else if (this._justPressed('Digit2')) this.serveLane = 0;
+          else if (this._justPressed('Digit3') || this._justPressed('KeyE')) this.serveLane = 1;
+          const arch = this.player.arch;
+
+          if (this.serveStep === 'READY') {
+            this.preServeT += dt;
+            const style = PRESERVE_BY_HERO[this.player.id] || 'bounce';
+            this.player.preServeAnim = style; this.player.serveTossActive = false;
+            this.player.pose = this.player.moving ? 'WALK' : 'PRE_SERVE';
+            this._updatePreServeBall(this.player, 'back', true, style, dt);
+
+            if (this.freezeT <= 0 && hitNow) {
+              this.player.preServeAnim = null; this.player.serveTossActive = true; this.player.pose = 'PREP';
+              this.serveStep = 'TOSS'; this.franTossT = 0; this.serveDropBounced = false; this.serveStrikeQueued = false;
+              const anc = R3D.prepareCharacterRig(this.player, 'back', true, this.time);
+              if (anc && anc.lHand) { this.ball.x = anc.lHand.x; this.ball.z = anc.lHand.z; this.ball.y = Math.max(1.05, anc.lHand.y + (this.player.id === 'fran' ? 0.42 : 0)); }
+              else { this.ball.x = this.player.x - 0.3; this.ball.z = this.player.z - 0.45; this.ball.y = 1.15; }
+              this.ball.vy = this.player.id === 'fran' ? 0 : -1.4;
+              window.sfx.dash();
+            }
+          } else {
+            if (ix !== 0) this.serveLane = ix;
+            if (hitNow && !this.serveDropBounced && this.player.id !== 'fran') this.serveStrikeQueued = true;
+
+            this.player.preServeAnim = null; this.player.serveTossActive = true; this.player.pose = 'PREP';
+            const anc = R3D.prepareCharacterRig(this.player, 'back', true, this.time);
+            if (anc && anc.lHand) { this.ball.x = anc.lHand.x; this.ball.z = anc.lHand.z; }
+
+            if (this.player.id === 'fran') {
+              this.franTossT += dt;
+              const pulseNorm = 0.5 - 0.5 * Math.cos(this.franTossT * 3.6);
+              this.ball.y = (anc ? anc.lHand.y : 1.4) + 0.45 + Math.sin(this.franTossT * 3.6) * 0.14;
+              if (hitNow && this.franTossT > 0.12) this._servePlayer(pulseNorm);
+            } else {
+              this.ball.vy -= (BASE_G * arch.dropG) * dt;
+              this.ball.y += this.ball.vy * dt;
+              if (this.ball.y <= 0.06 && !this.serveDropBounced) {
+                this.ball.y = 0.06; this.ball.vy = 5.0; this.serveDropBounced = true;
+                window.sfx.floor(0.65); this._burst3D(this.ball.x, 0.06, this.ball.z, '#e2c799', 5, 2.2);
+              }
+              const maxH = (5.0 * 5.0) / (2 * BASE_G * arch.dropG);
+              const norm = this.serveDropBounced ? Math.max(0, Math.min(1, this.ball.y / Math.max(1.0, maxH * 0.92))) : 0.12;
+              if (this.serveDropBounced && this.ball.y > 0.28 && (hitNow || this.serveStrikeQueued)) {
+                this.serveStrikeQueued = false; this._servePlayer(norm);
+              } else if (this.serveDropBounced && this.ball.y <= 0.08 && this.ball.vy < 0) {
+                this.serveStep = 'READY'; this.player.serveTossActive = false; this.serveDropBounced = false; this.serveStrikeQueued = false;
+                this.ball.y = 1.15; this.ball.vy = 0;
+              }
+            }
+          }
+        } else {
+          this.player.preServeAnim = null; this.player.serveTossActive = false;
+          if (this.freezeT > 0.36) {
+            this.tongas.preServeAnim = 'bounce'; this.tongas.serveTossActive = false; this.tongas.pose = 'PRE_SERVE';
+            this._updatePreServeBall(this.tongas, 'front', false, 'bounce', dt);
+          } else {
+            this.tongas.preServeAnim = null; this.tongas.serveTossActive = true; this.tongas.pose = 'PREP';
+            const anc = R3D.prepareCharacterRig(this.tongas, 'front', false, this.time);
+            if (anc && anc.lHand) { this.ball.x = anc.lHand.x; this.ball.z = anc.lHand.z; }
+            this.ball.y = 0.25 + (0.36 - Math.max(0, this.freezeT)) * 2.6;
+          }
+          if (this.freezeT <= 0) this._serveTongas();
+        }
+        return;
+      }
+
+      this.player.preServeAnim = null; this.player.serveTossActive = false;
+      this.tongas.preServeAnim = null; this.tongas.serveTossActive = false;
+      this._updateHazards(dt); this._updateDecoys(dt); this._updateBall(dt);
+    }
+
+    _updateFinaleCinematic(rawDt) {
+      const c = this.finaleCine, b = this.ball, t = this.tongas;
+      c.t += rawDt;
+      if (c.whiteFlash > 0) c.whiteFlash = Math.max(0, c.whiteFlash - rawDt * 2.2);
+
+      if (c.step === 'FLIGHT') {
+        b.trail.push({ x: b.x, y: b.y, z: b.z }); if (b.trail.length > 18) b.trail.shift();
+        b.x += b.vx * rawDt * 0.62; b.z += b.vz * rawDt * 0.62; b.y = Math.max(1.2, b.y + (1.45 - b.y) * rawDt * 4);
+        t.x += (b.x - t.x) * Math.min(1, rawDt * 7.5);
+        t.z = Math.max(-13.5, Math.min(-7.5, t.z + (-10.0 - t.z) * rawDt * 3));
+        t.jumpY = Math.min(1.1, c.t * 2.4); t.diveT = 0.2; t.diveDir = Math.sign(b.x - t.x) || 1;
+        R3D.cam.x += (t.x * 0.5 - R3D.cam.x) * rawDt * 4; R3D.cam.fovScale += (1.22 - R3D.cam.fovScale) * rawDt * 3;
+        if (b.z <= t.z + 0.9 || c.t > 0.72) {
+          c.step = 'CHEST_IMPACT'; c.t = 0; c.startX = t.x; c.startZ = t.z;
+          t.pose = 'CHEST_BLAST'; t.diveT = 0; c.whiteFlash = 0.85;
+          window.sfx.guardBreak(); window.sfx.floorCrack(); this._shake(24, 0.55);
+          this._burst3D(t.x, 1.4, t.z, '#ffea00', 28, 9); this._burst3D(t.x, 1.4, t.z, '#ffffff', 16, 7);
+          this._toast('💥 ¡¡IMPACTO DIRECTO EN EL PECHO!!', '#ffea00', t.x, 3.2, t.z);
+        }
+      } else if (c.step === 'CHEST_IMPACT') {
+        const p = Math.min(1, c.t / 0.62), ease = 1 - Math.pow(1 - p, 2);
+        t.z = c.startZ + (-C.WALL_Z + 0.8 - c.startZ) * ease;
+        t.jumpY = 0.9 + Math.sin(p * Math.PI) * 1.1;
+        b.x = t.x; b.z = t.z + 0.45; b.y = 1.2 + t.jumpY;
+        if (Math.random() < 0.7) this._burst3D(t.x, b.y, t.z, '#ffea00', 2, 5);
+        if (p >= 1) {
+          c.step = 'SHATTER_BLACK'; c.t = 0; c.whiteFlash = 1.0;
+          window.sfx.glassShatter(); window.sfx.crowdCheer(true); this._shake(28, 0.60);
+          this._addGlassCrack(t.x, 2.0, -C.WALL_Z, 'back', true);
+          this._burst3D(t.x, 1.8, -C.WALL_Z, '#e0f7ff', 42, 11); this._burst3D(t.x, 1.8, -C.WALL_Z, '#ffea00', 22, 8);
+          this.pScore = Math.max(this.pScore, WIN_SCORE, this.bScore + 2);
+        }
+      } else {
+        if (c.t > 0.42) c.blackCut = Math.min(1, (c.t - 0.42) / 0.45);
+        if (c.t >= 1.12) { c.blackCut = 1.0; this._startFinaleDialogue(); }
+      }
+    }
+
+    _updatePreServeBall(ent, view, isHero, style, dt) {
+      const b = this.ball;
+      if (style === 'franRoutine') {
+        const t = this.preServeT;
+        if (t < 0.55) { ent.franPreStage = 'catch'; ent.preServeNorm = 1 - t / 0.55; }
+        else if (t < 1.15) {
+          ent.franPreStage = 'bounce'; const u = (t - 0.55) / 0.60;
+          ent.preServeNorm = Math.abs(Math.cos(u * Math.PI));
+          if (u >= 0.45 && this._lastTapStep !== 99) { this._lastTapStep = 99; window.sfx.floor(0.55); }
+        } else if (t < 1.65) {
+          ent.franPreStage = 'lift'; ent.preServeNorm = (t - 1.15) / 0.50;
+          if (this._lastTapStep !== 100) { this._lastTapStep = 100; window.sfx.preServeTap(1.45); }
+        } else { ent.franPreStage = 'hover'; ent.preServeNorm = 0.5 + 0.5 * Math.sin((t - 1.65) * 4.0); }
+        const anc = R3D.prepareCharacterRig(ent, view, isHero, this.time);
+        const lh = anc ? anc.lHand : { x: ent.x - 0.4, y: 1.2, z: ent.z - 0.4 };
+        b.x = lh.x + (ent.franPreStage === 'hover' ? Math.cos(this.time * 4) * 0.06 : 0); b.z = lh.z;
+        if (ent.franPreStage === 'catch') b.y = lh.y + 0.06 + (1 - t / 0.55) * 0.45;
+        else if (ent.franPreStage === 'bounce') b.y = 0.08 + ent.preServeNorm * Math.max(0.5, lh.y - 0.1);
+        else if (ent.franPreStage === 'lift') b.y = lh.y + 0.08 + ent.preServeNorm * 0.44;
+        else b.y = lh.y + 0.46 + Math.sin((t - 1.65) * 4.0) * 0.11;
+      } else if (style === 'bounce') {
+        const ph = this.time * 5.2, s = Math.abs(Math.sin(ph)); ent.preServeNorm = s;
+        const anc = R3D.prepareCharacterRig(ent, view, isHero, this.time);
+        const lh = anc ? anc.lHand : { x: ent.x - 0.4, y: 1.05, z: ent.z - 0.4 };
+        b.x = lh.x; b.z = lh.z; b.y = 0.08 + s * Math.max(0.45, lh.y - 0.14);
+        const step = Math.floor(ph / Math.PI);
+        if (step !== this._lastTapStep && s < 0.14) { this._lastTapStep = step; window.sfx.floor(0.45); }
+      } else if (style === 'juggle' || style === 'drum') {
+        const freq = style === 'juggle' ? 4.8 : 7.6, ph = this.time * freq, s = Math.abs(Math.sin(ph)); ent.preServeNorm = s;
+        const anc = R3D.prepareCharacterRig(ent, view, isHero, this.time);
+        const pc = anc ? anc.padCenter : { x: ent.x + 0.5, y: 0.95, z: ent.z - 0.4 };
+        b.x = pc.x; b.z = pc.z; b.y = pc.y + 0.09 + s * (style === 'juggle' ? 0.84 : 0.50);
+        const step = Math.floor(ph / Math.PI);
+        if (step !== this._lastTapStep && s < 0.15) { this._lastTapStep = step; window.sfx.preServeTap(style === 'juggle' ? 0.95 + (step % 3) * 0.14 : 1.32); }
+      } else {
+        const ph = this.time * 5.2, s = Math.abs(Math.sin(ph)); ent.preServeSpin += dt * 9.5; ent.preServeNorm = s;
+        const anc = R3D.prepareCharacterRig(ent, view, isHero, this.time);
+        const lh = anc ? anc.lHand : { x: ent.x - 0.4, y: 1.05, z: ent.z - 0.4 };
+        b.x = lh.x; b.z = lh.z; b.y = lh.y + 0.08 + s * 0.40;
+      }
+    }
+
+    _triggerHeroShift(ix, iz) {
+      const p = this.player, b = this.ball;
+      let dx = ix, dz = iz, len = Math.hypot(dx, dz);
+      if (len < 0.1 && b && !b.held) { dx = b.x - p.x; dz = Math.max(1.2, b.z) - p.z; const bl = Math.hypot(dx, dz) || 1; dx /= bl; dz /= bl; }
+      else if (len > 0) { dx /= len; dz /= len; } else { dx = 1; dz = 0; }
+
+      if (p.id === 'fran') {
+        if (p.stamina < 32) { this._toast('😮‍💨 ¡SIN ESTAMINA!', '#ff4757', p.x, 2.2, p.z); return; }
+        p.stamina -= 32; p.diveCd = 2.1; p.charge = 0;
+        this.afterimages.push({ x: p.x, z: p.z, life: 0.42, maxLife: 0.42, color: '#c084fc' });
+        this._burst3D(p.x, 1.0, p.z, '#c084fc', 14, 5);
+        p.x = Math.max(-C.HW + 0.7, Math.min(C.HW - 0.7, p.x + dx * 3.4));
+        p.z = Math.max(1.2, Math.min(C.WALL_Z - 0.7, p.z + dz * 3.0));
+        this._burst3D(p.x, 1.0, p.z, '#00f3ff', 14, 5);
+        window.sfx.teleport(); this._toast('🔮 ¡PASO ASTRAL!', '#c084fc', p.x, 2.3, p.z);
+      } else if (p.id === 'brock') {
+        if (p.stamina < 26) { this._toast('😮‍💨 ¡SIN ESTAMINA!', '#ff4757', p.x, 2.2, p.z); return; }
+        p.stamina -= 26; p.wallBlockT = 0.36; p.diveCd = 1.65; p.charge = 0;
+        p.vx = dx * 6.5; p.vz = dz * 5.0; window.sfx.power(false);
+        this.impactRings.push({ x: p.x, y: 1.0, z: p.z, color: '#00e5ff', life: 0.36, maxLife: 0.36 });
+        this._toast('🌊 ¡BLOQUEO MURALLA!', '#00e5ff', p.x, 2.4, p.z);
+      } else if (p.id === 'randy') {
+        if (p.stamina < 24) { this._toast('😮‍💨 ¡SIN ESTAMINA!', '#ff4757', p.x, 2.2, p.z); return; }
+        const nearWall = Math.abs(p.x) > C.HW - 2.6;
+        if (nearWall && Math.abs(ix) < 0.1) dx = -Math.sign(p.x);
+        p.stamina -= 24; p.diveT = 0.21; p.diveStyle = 'leafDash'; p.diveCd = 1.20;
+        p.diveVx = dx * (nearWall ? 22.5 : 20.5); p.diveVz = dz * 16.5; p.diveDir = dx >= 0 ? 1 : -1; p.charge = 0;
+        this.afterimages.push({ x: p.x, z: p.z, life: 0.30, maxLife: 0.30, color: '#2ed573' });
+        window.sfx.dash(); this._burst3D(p.x, 0.5, p.z, '#2ed573', 12, 5.5);
+        if (nearWall) this._toast('🍃 ¡IMPULSO DE HOJA!', '#2ed573', p.x, 2.3, p.z);
+      } else if (p.id === 'cesar') {
+        if (p.stamina < 36) { this._toast('😮‍💨 ¡SIN ESTAMINA!', '#ff4757', p.x, 2.2, p.z); return; }
+        p.stamina -= 36; p.diveT = 0.27; p.diveStyle = 'kneeSlide'; p.diveCd = 1.55;
+        p.diveVx = dx * 17.5; p.diveVz = dz * 14.5; p.diveDir = dx >= 0 ? 1 : -1; p.charge = 0;
+        window.sfx.squeak(); window.sfx.dash(); this._burst3D(p.x, 0.12, p.z, '#dc2626', 12, 4.8);
+      } else {
+        if (p.stamina < 26) { this._toast('😮‍💨 ¡SIN ESTAMINA!', '#ff4757', p.x, 2.2, p.z); return; }
+        p.stamina -= 26; p.diveT = 0.23; p.diveStyle = 'agileDive'; p.diveCd = 1.25;
+        p.diveVx = dx * 18.8; p.diveVz = dz * 15.6; p.diveDir = dx >= 0 ? 1 : -1; p.charge = 0;
+        window.sfx.dash(); this._burst3D(p.x, 0.12, p.z, '#ff77cc', 10, 4.5);
+      }
+    }
+
+    _updatePlayer(dt) {
+      const p = this.player, arch = p.arch;
+      if (p.swing > 0) p.swing = Math.max(0, p.swing - dt * 3.6);
+      if (p.swingCd > 0) p.swingCd = Math.max(0, p.swingCd - dt);
+      if (p.swingBuf > 0) p.swingBuf = Math.max(0, p.swingBuf - dt);
+      if (p.diveCd > 0) p.diveCd = Math.max(0, p.diveCd - dt);
+      if (p.wallBlockT > 0) p.wallBlockT = Math.max(0, p.wallBlockT - dt);
+      if (p.netRushT > 0) p.netRushT = Math.max(0, p.netRushT - dt);
+      if (p.slowT > 0) p.slowT = Math.max(0, p.slowT - dt);
+      if (p.lastDirT > 0) p.lastDirT = Math.max(0, p.lastDirT - dt);
+
+      const stamPct = p.stamina / p.maxStamina;
+      p.breathPhase += dt * (stamPct < 0.35 ? 9.5 : (this.rally > 6 ? 6.5 : 3.2));
+      if (stamPct < 0.35 && Math.random() < dt * 4.5) this._burst3D(p.x + (Math.random() - 0.5) * 0.4, 1.7, p.z, '#bae6fd', 1, 1.8);
+      p.torsoTwist += ((p.swing > 0 ? -p.swingSide * p.swing * 0.95 : (p.charge > 0 ? p.swingSide * p.charge * 0.88 : 0)) - p.torsoTwist) * Math.min(1, dt * 16);
+
+      if (p.levitateT > 0) {
+        p.levitateT = Math.max(0, p.levitateT - dt); p.isLevitating = true;
+        p.jumpY += (1.18 - p.jumpY) * Math.min(1, dt * 10);
+        if (p.levitateT <= 0) { p.isLevitating = false; p.jumpVy = -1.5; }
+      } else if (p.jumpY > 0 || p.jumpVy > 0) {
+        p.jumpVy -= 18 * dt; p.jumpY = Math.max(0, p.jumpY + p.jumpVy * dt); if (p.jumpY === 0) p.jumpVy = 0;
+      }
+
+      const ix = ((this.keys['KeyD'] || this.keys['ArrowRight']) ? 1 : 0) - ((this.keys['KeyA'] || this.keys['ArrowLeft']) ? 1 : 0);
+      const iz = ((this.keys['KeyS'] || this.keys['ArrowDown']) ? 1 : 0) - ((this.keys['KeyW'] || this.keys['ArrowUp']) ? 1 : 0);
+      if (ix !== 0) { p.lastDirX = ix; p.lastDirT = 0.24; }
+
+      const holdTop = !!(this.keys['Space'] || this.keys['MouseLeft'] || this.keys['KeyJ']);
+      const holdSlice = !!this.keys['KeyC'], holdLob = !!this.keys['KeyQ'];
+      const holdingAny = (this.state === 'PLAY' && p.recoverT <= 0 && p.diveT <= 0 && p.wallBlockT <= 0 && p.swingCd <= 0) && (holdTop || holdSlice || holdLob);
+      const flowBonus = p.id === 'poke' ? (1 + Math.min(0.42, this.rally * 0.045)) : 1.0;
+
+      if (holdingAny) {
+        if (p.charge === 0) { p.aimX = ix !== 0 ? ix * 0.48 : 0; p.aimLocked = (ix !== 0); }
+        p.chargeType = holdLob ? 'lob' : (holdSlice ? 'slice' : 'topspin');
+        p.charge = Math.min(1, p.charge + dt * arch.chargeRate * flowBonus);
+        if (ix !== 0) {
+          if (Math.sign(p.aimX) !== ix && Math.abs(p.aimX) > 0.05) p.aimX = ix * 0.42;
+          const steerSpd = Math.abs(p.aimX) >= 0.84 ? 0.55 : 2.65;
+          const maxLimit = p.charge > 0.78 ? 1.12 : 0.96;
+          p.aimX = Math.max(-maxLimit, Math.min(maxLimit, p.aimX + ix * dt * steerSpd)); p.aimLocked = true;
+        }
+      } else {
+        const effDir = ix !== 0 ? ix : (p.lastDirT > 0 ? p.lastDirX : 0);
+        p.aimX = effDir * 0.84; p.aimLocked = (effDir !== 0);
+      }
+
+      const isPlayerServing = (this.state === 'SERVE' && this.server === 'PLAYER');
+      const moveLock = isPlayerServing ? (this.serveStep === 'TOSS' ? 0.0 : 0.85) : 1.0;
+
+      if (this.state === 'PLAY' && p.recoverT <= 0 && p.diveT <= 0 && p.wallBlockT <= 0 && p.diveCd <= 0 &&
+          (this._justPressed('ShiftLeft') || this._justPressed('ShiftRight'))) {
+        this._triggerHeroShift(ix, iz);
+      }
+
+      if (p.diveT > 0) {
+        p.diveT -= dt; p.vx = p.diveVx; p.vz = p.diveVz;
+        if (p.diveT <= 0) { p.recoverT = p.diveStyle === 'leafDash' ? 0.08 : (p.diveStyle === 'agileDive' ? 0.22 : 0.42); p.vx *= 0.30; p.vz *= 0.30; }
+      } else if (p.wallBlockT > 0) {
+        p.vx *= Math.max(0, 1 - dt * 8); p.vz *= Math.max(0, 1 - dt * 8);
+      } else if (p.recoverT > 0) {
+        p.recoverT -= dt; p.vx *= Math.max(0, 1 - dt * 10); p.vz *= Math.max(0, 1 - dt * 10);
+      } else if (p.lungeT > 0) {
+        p.lungeT -= dt; p.vx = p.lungeVx; p.vz = p.lungeVz;
+      } else {
+        const len = Math.hypot(ix, iz) || 1;
+        const slowFactor = p.slowT > 0 ? (p.id === 'brock' ? 0.80 : 0.50) : 1.0;
+        const maxSpd = p.speed3d * (holdingAny ? 0.34 : 1.0) * (stamPct < 0.22 ? 0.84 : 1.0) * slowFactor * (p.netRushT > 0 ? 1.32 : 1.0) * moveLock;
+        const wantVx = (ix !== 0 || iz !== 0) ? (ix / len) * maxSpd : 0;
+        const wantVz = (p.netRushT > 0 && iz === 0 && !isPlayerServing) ? -maxSpd * 0.85 : ((ix !== 0 || iz !== 0) ? (iz / len) * maxSpd : 0);
+        const curSpd = Math.hypot(p.vx, p.vz);
+        if (!holdingAny && curSpd > 5.8 && (wantVx * p.vx + wantVz * p.vz) < -15) {
+          window.sfx.squeak(); this._burst3D(p.x, 0.08, p.z, '#e2c799', 6, 2.8);
+          this.skidMarks.push({ x1: p.x, z1: p.z, x2: p.x + p.vx * 0.10, z2: p.z + p.vz * 0.10, life: 2.4, maxLife: 2.4 });
+          if (this.skidMarks.length > 28) this.skidMarks.shift();
+          p.stamina = Math.max(0, p.stamina - 3.0);
+        }
+        const accel = (ix !== 0 || iz !== 0 || p.netRushT > 0) ? 25 : 15;
+        p.vx += (wantVx - p.vx) * Math.min(1, accel * dt);
+        p.vz += (wantVz - p.vz) * Math.min(1, accel * dt);
+        const stamRec = (curSpd < 1.5 ? 25 : 12) * (p.id === 'poke' ? flowBonus : (p.id === 'brock' ? 1.25 : 1.0));
+        p.stamina = (curSpd > 6.8 && this.state === 'PLAY' && p.netRushT <= 0) ? Math.max(0, p.stamina - 8.2 * dt) : Math.min(p.maxStamina, p.stamina + stamRec * dt);
+      }
+
+      if (isPlayerServing) {
+        p.x = Math.max(this.serveSide > 0 ? 0.65 : (-C.HW + 1.0), Math.min(this.serveSide > 0 ? (C.HW - 1.0) : -0.65, p.x + p.vx * dt));
+        p.z = Math.max(11.2, Math.min(C.WALL_Z - 1.1, p.z + p.vz * dt));
+      } else {
+        p.x = Math.max(-C.HW + 0.65, Math.min(C.HW - 0.65, p.x + p.vx * dt));
+        p.z = Math.max(this.state === 'SERVE' ? 11.2 : 1.15, Math.min(C.WALL_Z - 0.65, p.z + p.vz * dt));
+      }
+
+      p.moving = Math.hypot(p.vx, p.vz) > 0.8 && p.recoverT <= 0 && p.diveT <= 0 && p.wallBlockT <= 0;
+      if (p.moving) {
+        const prevSin = Math.sin(p.walk), curSpd = Math.hypot(p.vx, p.vz);
+        p.walk += dt * (isPlayerServing ? 6.5 : (7.2 + curSpd * 0.68));
+        if (prevSin < 0 && Math.sin(p.walk) >= 0) { window.sfx.step(); if (curSpd > 7.2) this._burst3D(p.x, 0.06, p.z, '#e2c799', 2, 1.5); }
+      }
+      if (Math.abs(p.vx) > 0.8) p.facing = p.vx > 0 ? 1 : -1;
+      p.swingSide = (this.ball && this.state === 'PLAY') ? (this.ball.x >= p.x ? 1 : -1) : 1;
+      p.pose = p.diveT > 0 ? 'DIVE' : (p.swing > 0 ? (p.hitPose || 'HIT_MID') : (p.charge > 0.04 ? 'PREP' : (p.moving ? 'RUN' : 'IDLE')));
+
+      if (this.state !== 'PLAY' || p.recoverT > 0) { p.charge = 0; return; }
+
+      const pressedTop = this._justPressed('Space') || this._justPressed('MouseLeft') || this._justPressed('KeyJ');
+      const releasedTop = this._justReleased('Space') || this._justReleased('MouseLeft') || this._justReleased('KeyJ');
+      const pressedSlice = this._justPressed('KeyC'), releasedSlice = this._justReleased('KeyC');
+      const pressedLob = this._justPressed('KeyQ'), releasedLob = this._justReleased('KeyQ');
+      const pressedPower = this._justPressed('KeyE') || this._justPressed('MouseRight');
+
+      const climaxPowerFallback = !!(pressedPower && this.climaxDuel && !p.finisherReady);
+      if (pressedTop || climaxPowerFallback || (releasedTop && p.charge > 0.12)) { p.swingBuf = 0.22; p.swingBufType = 'topspin'; }
+      if (pressedSlice || (releasedSlice && p.charge > 0.12)) { p.swingBuf = 0.22; p.swingBufType = 'slice'; }
+      if (pressedLob || (releasedLob && p.charge > 0.12)) { p.swingBuf = 0.22; p.swingBufType = 'lob'; }
+      if (!holdingAny && !releasedTop && !releasedSlice && !releasedLob) p.charge = 0;
+
+      const distXZ = Math.hypot(this.ball.x - p.x, this.ball.z - p.z);
+      const reach = p.reach3d + (p.diveT > 0 ? 1.45 : 0) + (p.wallBlockT > 0 ? 2.1 : 0) + (p.finisherReady && pressedPower ? 2.2 : 0);
+      const canHitNow = this.ball.lastHitter !== 'PLAYER' && this.ball.z > -0.35 && this.ball.y < 4.5;
+      const canUsePowerNow = p.finisherReady || (!this.climaxDuel && p.energy >= 50);
+
+      if (canHitNow && this.ball.isGlassBreaker && distXZ <= reach * 1.35 && pressedPower && canUsePowerNow && !p.finisherReady) {
+        this._startPowerClash(false); return;
+      }
+
+      if (canHitNow && this.ball.isGlassBreaker && distXZ <= reach * 0.92 && (pressedTop || pressedSlice || p.diveT > 0 || p.wallBlockT > 0)) {
+        p.vx = Math.sign(p.x - this.ball.x || 1) * 10; p.vz = 9.0; p.recoverT = 0.35; p.wallBlockT = 0;
+        this._shake(14, 0.25); this._burst3D(this.ball.x, this.ball.y, this.ball.z, '#ff3838', 18, 7);
+        this._toast('💥 ¡USÁ [E] PARA CHOCAR PODERES!', '#ffea00', p.x, 2.6, p.z); return;
+      }
+
+      if (canHitNow && p.diveT <= 0 && p.wallBlockT <= 0 && p.swingCd <= 0 && (pressedTop || pressedSlice || pressedPower || pressedLob) && distXZ > reach && distXZ <= reach * 1.45) {
+        const dx = this.ball.x - p.x, dz = Math.max(1.15, this.ball.z) - p.z, d = Math.hypot(dx, dz) || 1;
+        p.lungeT = 0.13; p.lungeVx = (dx / d) * 13.0; p.lungeVz = (dz / d) * 11.4; p.swingBuf = 0.22;
+        if (climaxPowerFallback) this._toast('⚔️ ¡Cargando Ascensión (' + Math.floor(p.energy) + '%)!', '#38bdf8', p.x, 2.5, p.z);
+      }
+
+      if (canHitNow && distXZ <= reach && p.swingCd <= 0) {
+        if (p.wallBlockT > 0) this._hitBallWallBlock();
+        else if (p.diveT > 0) this._hitBallDiveSave();
+        else if (pressedPower && canUsePowerNow) this._hitBallPlayer('power', ix, iz, p.energy >= 100 || p.finisherReady, distXZ);
+        else if (climaxPowerFallback) this._hitBallPlayer('topspin', ix, iz, false, distXZ);
+        else if (holdingAny && distXZ <= reach * 0.78) this._hitBallPlayer(p.chargeType, ix, iz, false, distXZ);
+        else if (p.swingBuf > 0) this._hitBallPlayer(p.swingBufType, ix, iz, false, distXZ);
+        if (climaxPowerFallback && !p.finisherReady) {
+          this._toast('⚔️ ¡Cargando Ascensión (' + Math.floor(p.energy) + '%)!', '#38bdf8', p.x, 2.5, p.z);
+        }
+      } else if ((pressedTop || pressedSlice || pressedLob || climaxPowerFallback) && !holdingAny && p.swingCd <= 0 && p.lungeT <= 0) {
+        p.swing = 1.0; p.hitPose = 'HIT_MID'; p.contactWorld = null; p.swingCd = 0.34; p.stamina = Math.max(0, p.stamina - 5);
+        window.sfx.dash();
+        if (climaxPowerFallback) this._toast('⚔️ ¡Cargando Ascensión (' + Math.floor(p.energy) + '%)!', '#38bdf8', p.x, 2.5, p.z);
+      }
+      if (!holdingAny) p.charge = 0;
+    }
+
+    _hitBallWallBlock() {
+      const p = this.player, b = this.ball;
+      p.wallBlockT = 0; p.swing = 1.0; p.hitPose = 'HIT_MID'; p.contactFlash = 0.18; p.contactWorld = { x: b.x, y: b.y, z: b.z };
+      p.swingCd = 0.32; p.swingBuf = 0; p.charge = 0;
+      this.rally++; this.maxRally = Math.max(this.maxRally, this.rally); this.crowdExcite = Math.min(1, this.crowdExcite + 0.7);
+      if (this.climaxDuel && !p.finisherReady) this._chargeClimaxAscension(18); else p.energy = Math.min(100, p.energy + 20);
+      this._launchBallistic(Math.max(-C.HW + 1.2, Math.min(C.HW - 1.2, -this.tongas.x * 0.75 + (this.tongas.x >= 0 ? -2.8 : 2.8))), -12.4, 0.94, 0, 0.34, 'topspin');
+      Object.assign(b, { lastHitter: 'PLAYER', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, bossPower: null, isOverdrive: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, teleportedCounter: false, serveFx: null, element: 'water', color: '#00e5ff', clingT: 0.04 });
+      this._damageTongasGuard(22);
+      this._triggerSplitStep(this.tongas); this.hitstop = 0.065; this._shake(10, 0.20);
+      window.sfx.hit(true, this.rally, 'smash'); window.sfx.crowdGasp();
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: '#00e5ff', life: 0.36, maxLife: 0.36 });
+      this._toast('🌊 ¡BLOQUEO CONTRAATAQUE!', '#00e5ff', p.x, 2.5, p.z);
+    }
+
+    _hitBallDiveSave() {
+      const p = this.player, b = this.ball, isCesar = p.diveStyle === 'kneeSlide', isRandy = p.diveStyle === 'leafDash';
+      p.swing = 1.0; p.hitPose = 'DIVE'; p.contactFlash = 0.14; p.contactWorld = { x: b.x, y: b.y, z: b.z };
+      p.swingCd = 0.36; p.swingBuf = 0; p.charge = 0;
+      this.rally++; this.maxRally = Math.max(this.maxRally, this.rally); this.crowdExcite = Math.min(1, this.crowdExcite + 0.65);
+      if (this.climaxDuel && !p.finisherReady) this._chargeClimaxAscension(14);
+
+      if (isCesar) {
+        this._launchBallistic((this.tongas.x >= 0 ? -1 : 1) * 7.2, -13.6, 0.96, 0, 0.38, 'topspin');
+        Object.assign(b, { lastHitter: 'PLAYER', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, bossPower: null, isOverdrive: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, teleportedCounter: false, serveFx: null, element: 'fighting', color: '#dc2626' });
+        this._damageTongasGuard(20);
+        this._toast('🥊 ¡BARRIDA LUCHA!', '#dc2626', p.x, 2.4, p.z);
+      } else if (isRandy) {
+        const s = this.tongas.x >= 0 ? -1 : 1;
+        this._launchBallistic(s * (C.HW - 0.8), -10.8, 1.02, s * 3.8, 0.38, 'topspin');
+        Object.assign(b, { lastHitter: 'PLAYER', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, bossPower: null, isOverdrive: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, teleportedCounter: false, serveFx: null, element: 'grass', wallBoost: true, color: '#2ed573' });
+        this._toast('🍃 ¡CRUCE DE HOJAS!', '#2ed573', p.x, 2.4, p.z);
+      } else {
+        this._launchBallistic(-this.tongas.x * 0.55, -14.2, 1.92, 0, 3.9, 'lob');
+        Object.assign(b, { lastHitter: 'PLAYER', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, bossPower: null, isOverdrive: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, teleportedCounter: false, serveFx: null, element: 'fairy', color: '#ff77cc' });
+        this._toast('✨ ¡SALVADA ÁGIL!', '#ff77cc', p.x, 2.2, p.z);
+      }
+      this._triggerSplitStep(this.tongas); this.hitstop = 0.05; this._shake(7, 0.16);
+      window.sfx.hit(isCesar || isRandy, this.rally, isCesar ? 'smash' : 'normal'); window.sfx.crowdGasp();
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: b.color, life: 0.32, maxLife: 0.32 });
+    }
+
+    _getServeAim() {
+      const crossDir = -this.serveSide;
+      const boxMin = crossDir < 0 ? (-C.HW + 1.05) : 1.15;
+      const boxMax = crossDir < 0 ? -1.15 : (C.HW - 1.05);
+      const boxMid = (boxMin + boxMax) * 0.5;
+      const tx = this.serveLane < 0 ? boxMin : (this.serveLane > 0 ? boxMax : boxMid);
+      const tz = this.serveLane === 0 ? -9.2 : -8.5;
+      const label = this.serveLane < 0 ? 'IZQ' : (this.serveLane > 0 ? 'DER' : 'CENTRO');
+      return { tx, tz, crossDir, label };
+    }
+
+    _servePlayer(powerNorm) {
+      const p = this.player, b = this.ball, arch = p.arch, isMax = powerNorm >= arch.sweet;
+      p.swing = 1.0; p.hitPose = p.id === 'fran' ? 'AERIAL_SMASH' : 'HIT_MID';
+      p.contactFlash = 0.16; p.swingCd = 0.30; p.serveTossActive = false;
+      p.contactWorld = { x: b.x, y: b.y, z: b.z };
+      if (p.id === 'fran') { p.levitateT = 0.36; p.isLevitating = true; } else if (isMax) { p.jumpY = 0.08; p.jumpVy = 3.6; }
+
+      if (this.state !== 'DEV') this.state = 'PLAY';
+      this.serveStep = 'READY'; this.serveDropBounced = false; this.serveStrikeQueued = false; this.rally = 1;
+      Object.assign(b, { held: false, lastHitter: 'PLAYER', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, bossPower: null, power: null, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, teleportedCounter: false, serveFx: null, serveBlinkDone: false, fairySplitDone: false, leafBreakDone: false, waterWaveDone: false, fightQuakeDone: false, cableBoost: false, wallBoost: p.id === 'randy', element: null });
+
+      const { tx: aimTx, tz: aimTz, crossDir } = this._getServeAim();
+      let tx = aimTx, tz = aimTz, flightT = 1.16 / p.shotSpeed, spinX = crossDir * 1.4, shotType = 'slice';
+      if (p.id === 'cesar') { flightT = 1.02 / p.shotSpeed; spinX = 0; shotType = 'topspin'; }
+      else if (p.id === 'fran') { flightT = 1.22; spinX = -crossDir * 2.2; shotType = 'slice'; }
+      else if (p.id === 'randy') { flightT = 1.08 / p.shotSpeed; spinX = crossDir * 2.8; shotType = 'slice'; }
+      else if (p.id === 'brock') { flightT = 1.20; spinX = crossDir * 1.8; shotType = 'slice'; }
+      b.color = isMax ? arch.elemCol : '#e6ff3b';
+
+      if (isMax) {
+        this.perfectHits++; this.hitstop = 0.06; b.clingT = 0.045; this._shake(9, 0.20);
+        b.serveFx = p.id; b.element = arch.elem;
+        if (!this.climaxDuel) p.energy = Math.min(100, p.energy + (p.id === 'poke' ? 24 : 16));
+        if (p.id === 'poke') { flightT = 0.94 / p.shotSpeed; spinX = crossDir * 6.5; shotType = 'topspin'; this.tongas.hesitateT = 0.24; window.sfx.fairyChime(); this._toast('✨ ¡SAQUE HADA!', arch.elemCol, p.x, 2.9, p.z); }
+        else if (p.id === 'cesar') { flightT = 0.84 / p.shotSpeed; spinX = 0; shotType = 'topspin'; this._toast('🥊 ¡SAQUE LUCHA!', arch.elemCol, p.x, 2.9, p.z); }
+        else if (p.id === 'fran') { flightT = 1.04; spinX = 0; shotType = 'topspin'; this._toast('🔮 ¡PORTAL PSÍQUICO!', arch.elemCol, p.x, 2.9, p.z); }
+        else if (p.id === 'randy') { tx = crossDir * (C.HW - 0.85); tz = -8.2; flightT = 0.92 / p.shotSpeed; spinX = crossDir * 4.2; b.cableBoost = true; window.sfx.leafBurst(); this._toast('🍃 ¡SAQUE HOJA AL VIDRIO!', arch.elemCol, p.x, 2.9, p.z); }
+        else if (p.id === 'brock') { shotType = 'slice'; flightT = 1.06; p.netRushT = 0.58; window.sfx.waterSplash(); this._toast('🌊 ¡SAQUE AGUA! ¡SUBÍ A LA RED!', arch.elemCol, p.x, 2.9, p.z); }
+      }
+
+      this._launchBallistic(tx, tz, flightT, spinX, shotType === 'slice' ? 0.26 : 0.34, shotType);
+      this._triggerSplitStep(this.tongas);
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: b.color, life: 0.34, maxLife: 0.34 });
+      window.sfx.hit(isMax, 1, shotType === 'slice' ? 'slice' : (isMax ? 'smash' : 'normal'));
+      this._burst3D(b.x, b.y, b.z, b.color, isMax ? 20 : 9, isMax ? 6.2 : 5);
+    }
+
+    _unlockAscensionFinisher(reasonText = '¡TONGAS SE DEBILITA!') {
+      const p = this.player;
+      if (p.finisherReady) return;
+      p.finisherReady = true; p.energy = 100; this.weakBannerT = 5.0;
+      window.sfx.guardBreak(); this._shake(14, 0.35);
+      this._toast(`⚡ ${reasonText} ¡APRETÁ [E] PARA LIQUIDARLO!`, '#ffea00', 0, 3.6, 0);
+      this.tongasBubble = { text: 'Agh... ¡qué aguante! No me queda aire...', timer: 3.4 };
+    }
+
+    _damageTongasGuard(dmg) {
+      if (this.climaxDuel || this.state === 'DEV') return;
+      const t = this.tongas;
+      const mult = this.phase === 3 ? 0.75 : 1.0;
+      t.guard = Math.max(0, t.guard - dmg * mult);
+      if (t.guard <= 0 && t.guardBrokenT <= 0) {
+        t.guardBrokenT = 2.6; window.sfx.guardBreak(); this._shake(14, 0.35);
+        this._toast('💥 ¡GUARDIA ROTA!', '#ffea00', t.x, 2.8, t.z);
+        if (this.phase === 3 && this.pScore >= WIN_SCORE - 1 && !this.player.finisherReady) {
+          this._unlockAscensionFinisher('¡GUARDIA SAIA ROTA!');
+        }
+      }
+    }
+
+    _launchFinaleCinematic() {
+      const p = this.player, b = this.ball, t = this.tongas;
+      p.finisherReady = false; p.energy = 0; p.jumpY = 0.14; p.jumpVy = 6.0;
+      p.swing = 1.0; p.hitPose = 'AERIAL_SMASH'; p.contactFlash = 0.20;
+      this.weakBannerT = 0; this.blackoutT = 0; this.hazards = []; this.decoys = [];
+      window.sfx.finisher(); this._shake(22, 0.55); this._addFloorCrack(p.x, p.z, 2.0, p.color);
+      b.held = false; b.x = p.x; b.z = p.z - 0.8; b.y = 1.6;
+      b.vx = (t.x - b.x) / 0.55; b.vz = (t.z - b.z) / 0.55;
+      b.vy = 0; b.spinX = 0; b.color = '#ffea00'; b.element = p.arch.elem; b.trail = []; b.isFinisher = true;
+      p.contactWorld = { x: b.x, y: b.y, z: b.z };
+      this.finaleCine = { active: true, step: 'FLIGHT', t: 0, whiteFlash: 0, blackCut: 0, startX: t.x, startZ: t.z };
+      this.state = 'FINALE_CINE';
+      this._queueCutIn({ charData: this.heroCfg, sub: `★★★ ASCENSIÓN DEFINITIVA · ${p.name} ★★★`, title: ASCENDED_TITLES[p.id] || `${p.powerName} FINAL!!`, dur: 1.25, mode: 'ascended' });
+    }
+
+    _chargeClimaxAscension(amount) {
+      const p = this.player;
+      if (!this.climaxDuel || p.finisherReady) return;
+      p.energy = Math.min(100, p.energy + amount);
+      if (p.energy >= 100) this._unlockAscensionFinisher('¡TONGAS SE DEBILITA!');
+    }
+
+    _getAimTarget(mode, ix, iz) {
+      const p = this.player;
+      const effDir = ix !== 0 ? ix : (p.lastDirT > 0 ? p.lastDirX : 0);
+      const rawDir = p.aimLocked ? p.aimX : (effDir * 0.84);
+      const tx = Math.abs(rawDir) <= 1.0 ? rawDir * (C.HW - 0.65) : Math.sign(rawDir) * (C.HW - 0.65 + (Math.abs(rawDir) - 1.0) * 14.0);
+      let tz = -13.6 - p.charge * 1.9;
+      if (mode === 'slice') tz = iz > 0 ? -4.5 : (Math.abs(rawDir) > 0.85 ? -10.0 : -12.6);
+      else if (mode === 'lob') tz = -16.2;
+      else if (iz > 0 && Math.abs(rawDir) > 0.72) tz = -9.4;
+      else if (iz < 0) tz = -15.6 - (p.charge > 0.85 ? 2.6 : 0);
+      return { tx, tz, aimDir: Math.max(-1, Math.min(1, rawDir)), isOutRisk: (Math.abs(tx) > C.HW - 0.15) || (tz < -C.WALL_Z + 0.2) };
+    }
+
+    _hitBallPlayer(mode, ix, iz, isUlt, distXZ) {
+      const p = this.player, b = this.ball, arch = p.arch, charge = p.charge;
+      const usePower = (mode === 'power'), isFinisher = usePower && p.finisherReady && this.state !== 'DEV';
+      const isLob = (mode === 'lob'), isSlice = (mode === 'slice');
+
+      if (!usePower && this.state === 'PLAY' && p.z > 13.6 && b.z > 12.6 && iz > 0 && charge < 0.45) {
+        p.contactWorld = { x: b.x, y: b.y, z: b.z };
+        p.swing = 1.0; p.hitPose = 'HIT_LOW'; p.swingCd = 0.34; p.swingBuf = 0; p.charge = 0; p.contactFlash = 0.14;
+        this.rally++; this.maxRally = Math.max(this.maxRally, this.rally);
+        b.lastHitter = 'PLAYER'; b.bouncesOnSide = 0; b.bouncedOpponent = false; b.wallRebounded = false;
+        b.contrapared = true; b.power = null; b.bossPower = null; b.element = null; b.color = '#00f3ff';
+        b.vx = -p.x * 0.25; b.vz = 15.5; b.vy = 4.4; b.spinX = 0; b.effG = BASE_G;
+        window.sfx.hit(false, this.rally, 'normal'); this._burst3D(b.x, b.y, b.z, '#00f3ff', 10, 4.5); return;
+      }
+
+      const isDrop = isSlice && iz > 0 && Math.abs(p.aimX) < 0.75;
+      const isChiquita = !usePower && !isLob && !isSlice && iz > 0 && this.tongas.z > -8.5 && charge < 0.30;
+      const isVolley = (p.z < 7.8 && b.bouncesOnSide === 0 && !isLob);
+      const isBandeja = (b.y >= 1.65 && isSlice && !usePower);
+      const isAerialSmash = (b.y >= 1.78 && !isLob && !isSlice && !usePower);
+      const isLowBall = (b.y < 0.65 && !isAerialSmash && !isBandeja);
+      const isRandyWallReturn = (p.id === 'randy' && b.wallRebounded && !isLob);
+      const isOffBalance = !usePower && !isLob && !isAerialSmash && !isBandeja && charge < 0.14 && distXZ > p.reach3d * 0.92 && Math.hypot(p.vx, p.vz) > 6.5;
+      const isMaxCharge = charge >= 0.76 || isAerialSmash;
+      const isCounter = !!((b.bossPower || b.isSuperServe) && (isMaxCharge || usePower));
+      const { tx: aimTx, tz: aimTz, aimDir } = this._getAimTarget(mode, ix, iz);
+
+      const cornerSign = Math.abs(aimDir) > 0.35 ? Math.sign(aimDir) : 0;
+      if (cornerSign !== 0 && cornerSign === this.lastPlayerCorner) this.sameCornerStreak++;
+      else { this.lastPlayerCorner = cornerSign; this.sameCornerStreak = cornerSign !== 0 ? 1 : 0; }
+
+      p.contactWorld = { x: b.x, y: b.y, z: b.z };
+      p.swing = 1.0; p.swingCd = 0.28; p.swingBuf = 0; p.lungeT = 0; p.charge = 0; p.aimLocked = false; p.contactFlash = 0.15;
+      p.hitPose = (isAerialSmash || isBandeja || isFinisher) ? 'AERIAL_SMASH' : (isLowBall ? 'HIT_LOW' : 'HIT_MID');
+
+      this.rally++; this.maxRally = Math.max(this.maxRally, this.rally);
+      if (this.rally >= 7) this.crowdExcite = Math.min(1, this.crowdExcite + 0.22);
+
+      if (this.climaxDuel) { if (!isFinisher) this._chargeClimaxAscension(isMaxCharge ? 17 : 10); }
+      else if (usePower) p.energy = Math.max(0, isUlt ? 0 : p.energy - 50);
+      else p.energy = Math.min(100, p.energy + (isCounter ? 28 : (isMaxCharge ? 24 : 12)));
+
+      if (isFinisher) {
+        this._launchFinaleCinematic();
+        return;
+      }
+
+      let tx = aimTx, tz = isChiquita ? -6.2 : (isOffBalance ? Math.max(-11.4, aimTz + 2.4) : (isAerialSmash ? -12.6 : aimTz));
+      const rallyRamp = Math.max(0.75, 1 - this.rally * 0.013);
+      let flightT = (isLob ? 1.96 : isChiquita ? 1.48 : isCounter ? 0.80 : isAerialSmash ? 0.78 : isBandeja ? 1.06 : isDrop ? 1.08 : isSlice ? 1.34 : isVolley ? (p.id === 'brock' ? 0.72 : 0.90) : isOffBalance ? 1.44 : (1.28 - charge * 0.28)) / p.shotSpeed * rallyRamp;
+      if (isRandyWallReturn) flightT *= 0.84;
+      let spinX = (isSlice || isBandeja) ? aimDir * 3.8 : aimDir * 0.9;
+      const shotType = isLob ? 'lob' : ((isSlice || isBandeja) ? 'slice' : 'topspin');
+      const activeElem = usePower ? arch.elem : (p.id === 'cesar' && isMaxCharge ? 'fighting' : (p.id === 'brock' && isVolley ? 'water' : (isRandyWallReturn ? 'grass' : null)));
+
+      Object.assign(b, { power: usePower ? p.id : null, bossPower: null, panaderoDropped: false, serveFx: null, isOverdrive: isUlt, isFinisher: false, isGlassBreaker: false, isSuperServe: false, contrapared: false, teleportedCounter: false, isWeakBall: isOffBalance, blinkDone: false, fairySplitDone: false, leafBreakDone: false, waterWaveDone: false, fightQuakeDone: false, cableBoost: false, wallBoost: p.id === 'randy', element: activeElem });
+      if (isMaxCharge || usePower || isAerialSmash || isCounter) b.clingT = 0.045;
+
+      if (isAerialSmash) {
+        if (p.id === 'fran') { p.levitateT = 0.56; p.isLevitating = true; spinX = (aimDir >= 0 ? -1 : 1) * 6.5; b.element = 'psychic'; this._toast('🔮 ¡REMATE PSÍQUICO!', '#c084fc', p.x, 3.0, p.z); }
+        else if (p.id === 'cesar') { p.jumpY = 0.14; p.jumpVy = 6.6; flightT *= 0.86; spinX = 0; b.element = 'fighting'; this._addFloorCrack(p.x, p.z, 1.3, '#dc2626'); this._toast('🥊 ¡REMATE LUCHA!', '#dc2626', p.x, 3.0, p.z); }
+        else if (p.id === 'randy') { p.jumpY = 0.14; p.jumpVy = 6.0; const sd = aimDir !== 0 ? Math.sign(aimDir) : (this.tongas.x >= 0 ? -1 : 1); tx = sd * (C.HW - 0.85); tz = -9.6; spinX = sd * 4.5; b.cableBoost = true; b.element = 'grass'; this._toast('🍃 ¡REMATE POR TRES HOJA!', '#2ed573', p.x, 3.0, p.z); }
+        else if (p.id === 'brock') { p.jumpY = 0.14; p.jumpVy = 5.8; flightT *= 0.90; b.element = 'water'; this._toast('🌊 ¡BAQUETAZO ACUÁTICO!', '#00e5ff', p.x, 3.0, p.z); }
+        else { p.jumpY = 0.14; p.jumpVy = 6.2; spinX = (tx >= 0 ? -1 : 1) * 6.4; b.element = 'fairy'; this._toast('✨ ¡REMATE HADA!', '#ff77cc', p.x, 3.0, p.z); }
+      }
+
+      if (usePower) {
+        window.sfx.power(isUlt);
+        this._triggerAnimeCutIn(this.heroCfg, isUlt ? '★ OVERDRIVE SUPREMO ★' : `⚡ PODER DE ${p.name}`, `${p.powerName}!!`, isUlt ? 0.72 : 0.50);
+        flightT *= isUlt ? 0.82 : 0.88;
+        tx = Math.max(-C.HW + 1.2, Math.min(C.HW - 1.2, tx)); tz = Math.max(-15.5, Math.min(-7.5, tz));
+        if (p.id === 'cesar') { flightT *= 0.84; spinX = 0; tz = -14.8; }
+        else if (p.id === 'fran') this.slowMo = isUlt ? 1.4 : 0.9;
+        else if (p.id === 'randy') { const sd = aimDir !== 0 ? Math.sign(aimDir) : (this.tongas.x >= 0 ? -1 : 1); tx = sd * (C.HW - 2.6); tz = -9.5; }
+        else if (p.id === 'brock') { this.hazards = []; tz = -11.8; }
+      } else if (isOffBalance) window.sfx.mishit();
+      else window.sfx.hit(isMaxCharge || isAerialSmash || isCounter, this.rally, (isSlice || isBandeja) ? 'slice' : ((isMaxCharge || isAerialSmash) ? 'smash' : 'normal'));
+
+      this._launchBallistic(tx, tz, flightT, spinX, isLob ? 4.0 : (isDrop || isChiquita ? 0.22 : (isSlice || isBandeja ? 0.28 : 0.44)), shotType);
+      b.lastHitter = 'PLAYER'; b.bouncesOnSide = 0; b.bouncedOpponent = false; b.wallRebounded = false;
+      b.color = isCounter ? '#00f3ff' : (isUlt ? '#ffea00' : (activeElem ? arch.elemCol : ((isSlice || isBandeja) ? '#38bdf8' : (isMaxCharge ? '#ffea00' : '#e6ff3b'))));
+
+      this._triggerSplitStep(this.tongas);
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: b.color, life: 0.34, maxLife: 0.34 });
+
+      const gBase = (usePower ? p.guardDmg * (isUlt ? 1.8 : 1.25) : (isAerialSmash ? p.guardDmg * 1.2 : (isMaxCharge ? p.guardDmg * 0.72 : (isOffBalance ? 3 : 9)))) * (p.id === 'cesar' ? 1.35 : 1.0);
+      this._damageTongasGuard(isCounter ? gBase * 1.85 : gBase);
+
+      if (isCounter) { this.perfectHits++; this.hitstop = 0.085; this._shake(13, 0.24); this.crowdExcite = Math.min(1, this.crowdExcite + 0.75); window.sfx.crowdGasp(); this._toast('⚡ ¡CONTRAATAQUE PERFECTO!', '#00f3ff', p.x, 2.8, p.z); }
+      else if (isBandeja) { this.hitstop = 0.05; this._toast('🐍 ¡VÍBORA / BANDEJA!', '#38bdf8', p.x, 2.7, p.z); }
+      else if (isChiquita) { this.hitstop = 0.03; this._toast('🎯 ¡CHIQUITA A LOS PIES!', '#00f3ff', p.x, 2.4, p.z); }
+      else if (isAerialSmash) { this.perfectHits++; this.hitstop = 0.075; this._shake(11, 0.22); }
+      else if (isRandyWallReturn) { this.hitstop = 0.05; this._toast('🍃 ¡SALIDA DE PARED HOJA!', '#2ed573', p.x, 2.6, p.z); }
+      else if (isDrop) { this.hitstop = 0.035; this._toast('🪶 ¡DEJADA!', '#38bdf8', p.x, 2.4, p.z); }
+      else if (isSlice) { this.hitstop = 0.035; this._toast('❄️ CORTADA', '#38bdf8', p.x, 2.4, p.z); }
+      else if (isVolley) { this.hitstop = 0.05; this._shake(p.id === 'brock' ? 8 : 5, 0.14); this._toast(p.id === 'brock' ? '🌊 ¡VOLEA MURALLA!' : '⚡ ¡VOLEA!', '#00e5ff', p.x, 2.5, p.z); }
+      else if (isMaxCharge) { this.perfectHits++; this.hitstop = usePower ? 0.08 : 0.05; this._shake(usePower ? 10 : 6, 0.16); this._toast(p.id === 'cesar' ? '🥊 ¡GOLPE LUCHA MAX!' : '🔥 ¡MAX POWER!', p.id === 'cesar' ? '#dc2626' : '#ffea00', p.x, 2.4, p.z); }
+      else if (isOffBalance) this._toast('😅 ¡FORZADO!', '#fb923c', p.x, 2.3, p.z);
+      this._burst3D(b.x, b.y, b.z, b.color, isMaxCharge || usePower || isAerialSmash || isCounter ? 18 : 8, 5.8);
+    }
+
+    _updateTongas(dt) {
+      const t = this.tongas;
+      t.phase = this.phase; t.climaxDuel = this.climaxDuel;
+      t.breathPhase += dt * (this.climaxDuel ? 8.5 : (this.phase === 3 ? 9.5 : (this.phase === 2 ? 6.2 : 3.2)));
+      if (t.swing > 0) t.swing = Math.max(0, t.swing - dt * 3.6);
+      if (t.smashWarn > 0) t.smashWarn = Math.max(0, t.smashWarn - dt);
+      if (t.rushNetT > 0) t.rushNetT = Math.max(0, t.rushNetT - dt);
+      if (t.decoyT > 0) t.decoyT = Math.max(0, t.decoyT - dt);
+      if (t.hesitateT > 0) { t.hesitateT = Math.max(0, t.hesitateT - dt); t.vx *= 0.85; t.moving = false; return; }
+      t.torsoTwist += ((t.swing > 0 ? -t.swingSide * t.swing * 0.9 : 0) - t.torsoTwist) * Math.min(1, dt * 14);
+      if (t.jumpY > 0 || t.jumpVy > 0) { t.jumpVy -= 18 * dt; t.jumpY = Math.max(0, t.jumpY + t.jumpVy * dt); if (t.jumpY === 0) t.jumpVy = 0; }
+      if (t.stunT > 0) { t.stunT -= dt; t.moving = false; return; }
+      if (t.dashCd > 0) t.dashCd = Math.max(0, t.dashCd - dt);
+      if (t.guardBrokenT > 0) { t.guardBrokenT -= dt; if (t.guardBrokenT <= 0) t.guard = t.maxGuard; }
+      if (this.state !== 'PLAY') return;
+
+      let onPuddle = false;
+      for (const pd of this.bossPuddles) if (Math.hypot(t.x - pd.x, t.z - pd.z) <= pd.r) { onPuddle = true; break; }
+
+      const b = this.ball, unstoppableSaiyan = (this.phase === 3 && !this.climaxDuel);
+      if (unstoppableSaiyan && this.saiyanTeleportsLeft > 0 && t.guardBrokenT <= 0 && b && !b.held && b.lastHitter === 'PLAYER' && !b.teleportedCounter && b.z < -2.2) {
+        const distNow = Math.hypot(b.x - t.x, b.z - t.z);
+        if (b.power || (b.z < -12.5 && distNow > 3.6) || (b.bouncesOnSide >= 1 && distNow > 2.8)) {
+          b.teleportedCounter = true;
+          this.saiyanTeleportsLeft = Math.max(0, this.saiyanTeleportsLeft - 1);
+          this.afterimages.push({ x: t.x, z: t.z, life: 0.45, maxLife: 0.45, color: '#ffea00' });
+          this._burst3D(t.x, 1.2, t.z, '#ffea00', 14, 6);
+          t.x = Math.max(-C.HW + 0.8, Math.min(C.HW - 0.8, b.x));
+          t.z = Math.max(-C.WALL_Z + 1.2, Math.min(-1.8, b.z - 0.5));
+          this.afterimages.push({ x: t.x, z: t.z, life: 0.28, maxLife: 0.28, color: '#00f3ff' });
+          window.sfx.teleport();
+          this._toast(
+            this.saiyanTeleportsLeft > 0 ? `⚡ ¡TELETRANSPORTE SAIA! (${this.saiyanTeleportsLeft} rest.)` : '⚡ ¡ÚLTIMO TELETRANSPORTE SAIA! ¡SIN KI!',
+            '#ffea00', t.x, 3.2, t.z
+          );
+          if (this.saiyanTeleportsLeft === 0 && !this.player.finisherReady) this.weakBannerT = Math.max(this.weakBannerT, 3.6);
+          this._hitBallTongas(true, !!b.power); return;
+        }
+      }
+
+      const saiyanDepleted = (unstoppableSaiyan && this.saiyanTeleportsLeft <= 0);
+      const baseSpd = unstoppableSaiyan ? (saiyanDepleted ? 11.6 : 14.5) : (this.phase === 2 ? 10.6 : (this.climaxDuel ? 10.2 : 7.4));
+      const errBase = unstoppableSaiyan ? (saiyanDepleted ? 0.34 : 0.10) : (this.climaxDuel ? 0.28 : (this.phase === 2 ? 0.34 : 1.05));
+      let tx = (this.phase >= 2 && this.sameCornerStreak >= 2 && b.lastHitter === 'BOSS') ? this.lastPlayerCorner * 4.2 : b.x * 0.28;
+      let tz = t.rushNetT > 0 ? -6.2 : -13.6;
+
+      if (t.decoyT > 0 && b.lastHitter === 'PLAYER') { tx = t.decoyX; tz = -12.8; }
+      else if (b.lastHitter === 'PLAYER') {
+        if (b.vz < 0) {
+          const timeToZ = Math.max(0.06, Math.min(1.25, (t.z - b.z) / b.vz));
+          let predX = b.x + b.vx * timeToZ * (this.phase === 1 ? 0.78 : 0.94);
+          if (predX > C.HW) predX = C.HW - (predX - C.HW) * 0.82;
+          if (predX < -C.HW) predX = -C.HW + (-C.HW - predX) * 0.82;
+          tx = Math.max(-C.HW + 0.75, Math.min(C.HW - 0.75, predX + Math.sin(this.time * 2.5) * (t.guardBrokenT > 0 ? 2.6 : errBase)));
+          tz = Math.max(-C.WALL_Z + 0.9, Math.min(-2.0, b.z < -2 ? b.z - 0.4 : tz));
+        } else if (this.phase >= 2 && b.wallRebounded && b.z < -1.0) {
+          tx = Math.max(-C.HW + 0.75, Math.min(C.HW - 0.75, b.x + b.vx * 0.25));
+          tz = Math.max(-C.WALL_Z + 1.0, Math.min(-2.0, b.z + b.vz * 0.22));
+        }
+        if (this.phase >= 2 && b.isWeakBall && t.guardBrokenT <= 0 && !this.climaxDuel) t.smashWarn = 0.25;
+        if (this.phase >= 2 && Math.abs(tx - t.x) > 4.6 && t.dashCd <= 0 && t.guardBrokenT <= 0 && b.z < 2 && !onPuddle) {
+          t.dashT = 0.17; t.dashCd = unstoppableSaiyan ? 1.2 : 2.3;
+          t.dashVx = Math.sign(tx - t.x) * (unstoppableSaiyan ? 25.0 : 20.0);
+          t.guard = Math.max(0, t.guard - 10); this._burst3D(t.x, 0.2, t.z, '#ffea00', 8, 4);
+        }
+      }
+
+      if (t.dashT > 0) { t.dashT -= dt; t.vx = t.dashVx; t.vz = 0; }
+      else {
+        const maxSpd = baseSpd * (t.guardBrokenT > 0 ? 0.56 : 1.0) * (onPuddle ? 0.62 : 1.0);
+        const dx = tx - t.x, dz = tz - t.z, d = Math.hypot(dx, dz), grip = onPuddle ? 3.5 : 25;
+        t.vx += ((d > 0.18 ? (dx / d) * Math.min(maxSpd, d * 5.8) : 0) - t.vx) * Math.min(1, grip * dt);
+        t.vz += ((d > 0.18 ? (dz / d) * Math.min(maxSpd, d * 5.8) : 0) - t.vz) * Math.min(1, grip * dt);
+        if (onPuddle && Math.hypot(t.vx, t.vz) > 2 && Math.random() < dt * 8) this._burst3D(t.x, 0.08, t.z, '#7dd3fc', 2, 2.2);
+      }
+
+      t.x = Math.max(-C.HW + 0.7, Math.min(C.HW - 0.7, t.x + t.vx * dt));
+      t.z = Math.max(-C.WALL_Z + 0.7, Math.min(-1.6, t.z + t.vz * dt));
+      t.moving = Math.hypot(t.vx, t.vz) > 0.6;
+      if (t.moving) t.walk += dt * 11;
+      t.swingSide = b.x >= t.x ? 1 : -1;
+      t.pose = t.swing > 0 ? (t.hitPose || 'HIT_MID') : (t.moving ? 'RUN' : 'IDLE');
+    }
+
+    _serveTongas() {
+      const t = this.tongas, b = this.ball;
+      this.state = 'PLAY'; t.preServeAnim = null; t.serveTossActive = false;
+      t.swing = 1.0; t.hitPose = 'HIT_MID'; t.contactFlash = 0.14;
+      t.contactWorld = { x: b.x, y: b.y, z: b.z }; this.rally = 1;
+      Object.assign(b, { held: false, lastHitter: 'BOSS', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, bossPower: null, panaderoDropped: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, element: null, wallBoost: false });
+      const crossSide = this.serveSide;
+
+      if (this.phase === 3 && !this.climaxDuel) {
+        b.isSuperServe = true; b.color = '#ffea00'; b.element = 'fighting';
+        this._launchBallistic(crossSide * (6.2 + Math.random() * 2.4), 9.6, 0.86, -crossSide * 2.2, 0.30, 'topspin');
+        this._addFloorCrack(t.x, t.z, 1.4, 'rgba(255, 234, 0, 0.75)');
+        window.sfx.power(true); this._shake(13, 0.30);
+        this._triggerAnimeCutIn({ ...window.TONGAS_DATA, color: '#ffea00' }, '⚡ SUPER TONGAS · SAQUE DE KI ⚡', '¡SÚPER SAQUE SAIA!!', 0.65, 'smash', true);
+      } else {
+        b.color = this.phase === 1 ? '#e6ff3b' : '#ffea00';
+        this._launchBallistic(crossSide * (this.phase === 1 ? 3.4 + Math.random() * 2.2 : 5.4 + Math.random() * 2.8), this.phase === 1 ? 8.8 : 9.8, this.phase === 1 ? 1.38 : (this.climaxDuel ? 1.12 : 1.06), -crossSide * (this.phase === 1 ? 0.5 : 1.8), 0.42, 'slice');
+        window.sfx.hit(this.phase >= 2, 1, 'slice');
+      }
+      this._triggerSplitStep(this.player);
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: b.color, life: 0.32, maxLife: 0.32 });
+    }
+
+    _fireTongasPowerShot(openSide) {
+      const t = this.tongas, b = this.ball;
+      t.energy = 0; t.hitPose = 'AERIAL_SMASH'; t.contactFlash = 0.16; t.contactWorld = { x: b.x, y: b.y, z: b.z };
+      t.jumpY = 0.14; t.jumpVy = 4.6;
+      const chosen = ['spinetiano', 'panadero', 'apagon', 'motorizado'][this.tongasPowerCycle++ % 4];
+      window.sfx.power(chosen === 'motorizado' || chosen === 'apagon'); this._shake(12, 0.28);
+
+      let col = '#a855f7';
+      if (chosen === 'spinetiano') {
+        this._triggerAnimeCutIn({ ...window.TONGAS_DATA, color: '#a855f7' }, '🎸 PODER DEL FUNDADOR', 'SOLO SPINETIANO!!', 0.65);
+        col = '#c084fc'; this._launchBallistic(openSide * (6.2 + Math.random() * 2.4), 13.4, 1.06, -openSide * 5.2, 0.55, 'topspin');
+        [-1, 0.45].forEach(m => this.decoys.push({ x: b.x, y: b.y, z: b.z, vx: b.vx * m + (m === -1 ? 0 : -openSide * 4.8), vy: b.vy * 1.02, vz: b.vz * 0.96, life: 1.08, maxLife: 1.08 }));
+      } else if (chosen === 'panadero') {
+        this._triggerAnimeCutIn({ ...window.TONGAS_DATA, color: '#ff9f1a' }, '🥐 TRAMPA CARAMELIZADA', 'PANADERO DESENCARAMAMELO!!', 0.65);
+        col = '#ff9f1a'; this._launchBallistic(Math.max(-C.HW + 1.4, Math.min(C.HW - 1.4, this.player.x * 0.45 + openSide * 3.8)), 11.8 + Math.random() * 2.6, 1.12, -openSide * 2.0, 0.65, 'slice');
+      } else if (chosen === 'apagon') {
+        this._triggerAnimeCutIn({ ...window.TONGAS_DATA, color: '#ff007f' }, '🌑 PODER SECRETO', 'APAGÓN: SOL PERDIDO!!', 0.68);
+        this.blackoutT = 2.4; col = '#ff2a85'; this._launchBallistic(openSide * (6.6 + Math.random() * 2.2), 13.8, 1.10, -openSide * 4.2, 0.50, 'topspin');
+      } else {
+        this._triggerAnimeCutIn({ ...window.TONGAS_DATA, color: '#ff3838' }, '🏍️ OVERDRIVE DE TONGAS', 'SIEMPRE MOTORIZADO!!', 0.68);
+        col = '#ff3838'; this._launchBallistic(openSide * (C.HW - 0.9), 11.4, 0.90, openSide * 4.6, 0.30, 'topspin');
+      }
+      Object.assign(b, { lastHitter: 'BOSS', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, isOverdrive: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, bossPower: chosen, panaderoDropped: false, element: null, wallBoost: false, color: col });
+      this._triggerSplitStep(this.player);
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: col, life: 0.36, maxLife: 0.36 });
+      this._burst3D(b.x, b.y, b.z, col, 18, 6.2);
+    }
+
+    _fireTongasSaiyanBreaker(openSide) {
+      const t = this.tongas, b = this.ball;
+      t.hitPose = 'AERIAL_SMASH'; t.contactFlash = 0.18; t.contactWorld = { x: b.x, y: b.y, z: b.z };
+      t.jumpY = 0.16; t.jumpVy = 5.6;
+      this._addFloorCrack(t.x, t.z, 1.85, 'rgba(255, 200, 0, 0.85)'); this._shake(16, 0.35);
+      this._launchBallistic(openSide * (5.4 + Math.random() * 2.8), 15.0, 0.72, -openSide * 1.4, 0.26, 'topspin');
+      Object.assign(b, { lastHitter: 'BOSS', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, bossPower: null, isOverdrive: false, isFinisher: false, contrapared: false, isGlassBreaker: true, element: 'fighting', wallBoost: false, color: '#ff2a00' });
+      this._queueCutIn({ charData: { ...window.TONGAS_DATA, color: '#ffea00' }, title: '¡SE ACABÓ TU SUERTE...!', dur: 0.44, mode: 'eyes', isSaiyan: true, onStart: () => window.sfx.eyeFlash() });
+      this._queueCutIn({ charData: { ...window.TONGAS_DATA, color: '#ff2a00' }, sub: '💥 SUPER TONGAS · ¡USÁ [E] PARA CHOCARLO! 💥', title: '¡¡ROMPE CRISTALES!!', dur: 0.56, mode: 'smash', isSaiyan: true, onStart: () => { window.sfx.power(true); this._shake(18, 0.35); } });
+      this._triggerSplitStep(this.player);
+      this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: '#ff2a00', life: 0.42, maxLife: 0.42 });
+      this._burst3D(b.x, b.y, b.z, '#ffea00', 22, 7.5);
+    }
+
+    _hitBallTongas(fromTeleport = false, counteredPlayerPower = false) {
+      const t = this.tongas, b = this.ball, openSide = this.player.x >= 0 ? -1 : 1;
+      t.swing = 1.0; t.contactFlash = 0.14; t.contactWorld = { x: b.x, y: b.y, z: b.z };
+      t.hitPose = b.y < 0.65 ? 'HIT_LOW' : (b.y >= 1.85 ? 'AERIAL_SMASH' : 'HIT_MID');
+      this.rally++; this.maxRally = Math.max(this.maxRally, this.rally);
+
+      if ((b.serveFx === 'cesar' || (this.player.id === 'cesar' && b.element === 'fighting')) && !this.climaxDuel) {
+        t.z = Math.max(-C.WALL_Z + 0.8, t.z - (b.serveFx === 'cesar' ? 2.4 : 1.2));
+        this._damageTongasGuard(b.serveFx === 'cesar' ? 30 : 14);
+        this._toast('🥊 ¡EMPUJADO!', '#dc2626', t.x, 2.6, t.z);
+      }
+
+      const finishBossBall = (col, hitstop = 0.032, heavy = false, style = 'normal') => {
+        Object.assign(b, { lastHitter: 'BOSS', bouncesOnSide: 0, bouncedOpponent: false, wallRebounded: false, isWeakBall: false, power: null, bossPower: null, serveFx: null, isOverdrive: false, isGlassBreaker: false, isSuperServe: false, isFinisher: false, contrapared: false, element: null, wallBoost: false, color: col });
+        this._triggerSplitStep(this.player);
+        this.impactRings.push({ x: b.x, y: b.y, z: b.z, color: col, life: 0.28, maxLife: 0.28 });
+        this.hitstop = hitstop; window.sfx.hit(heavy, this.rally, style);
+        this._burst3D(b.x, b.y, b.z, col, heavy ? 14 : 8, heavy ? 5.8 : 4.5);
+      };
+
+      if (this.phase === 1) {
+        const doLob1 = Math.random() < 0.24 || b.serveFx === 'brock' || b.serveFx === 'fran';
+        this._launchBallistic(openSide * (2.6 + Math.random() * 3.8), doLob1 ? 10.6 : (11.4 + Math.random() * 2.8), doLob1 ? 1.80 : (1.38 - Math.min(0.18, this.rally * 0.012)), openSide * -0.5, doLob1 ? 3.4 : 0.55, doLob1 ? 'lob' : 'topspin');
+        finishBossBall(doLob1 ? '#2ed573' : '#e6ff3b', 0.02, false); return;
+      }
+      if (this.climaxDuel) {
+        const doLobC = (this.player.z < 7.6 && Math.random() < 0.5) || Math.random() < 0.18;
+        this._launchBallistic(openSide * (4.8 + Math.random() * 3.6), doLobC ? 12.6 : (13.4 + Math.random() * 1.4), doLobC ? 1.80 : (1.06 * Math.max(0.84, 1 - this.rally * 0.01)), openSide * -1.4, doLobC ? 3.2 : 0.44, doLobC ? 'lob' : 'topspin');
+        finishBossBall('#38bdf8', 0.035, true); return;
+      }
+      if (this.phase === 3) {
+        if (counteredPlayerPower || b.isWeakBall || this.rally >= 4 || (Math.hypot(b.x - t.x, b.z - t.z) < 1.8 && this.rally >= 2)) {
+          this._fireTongasSaiyanBreaker(openSide); return;
+        }
+        if (fromTeleport) this._addFloorCrack(t.x, t.z, 1.4, 'rgba(255, 234, 0, 0.7)');
+        this._launchBallistic(openSide * (6.2 + Math.random() * 2.8), 13.8 + Math.random() * 1.2, (fromTeleport ? 0.88 : 0.94) * Math.max(0.80, 1 - this.rally * 0.012), -openSide * 2.4, 0.36, 'topspin');
+        this._shake(9, 0.18); finishBossBall('#ffea00', 0.048, true, 'smash'); return;
+      }
+
+      const hypno = (b.power === 'poke');
+      if (hypno) { t.stunT = 0.42; this._toast('✨ ¡ENCANTADO!', '#ff77cc', t.x, 2.5, t.z); }
+      t.energy = Math.min(100, t.energy + 30);
+      if (t.energy >= 100 && t.guardBrokenT <= 0 && !hypno) { this._fireTongasPowerShot(openSide); return; }
+
+      const punish = b.isWeakBall && t.guardBrokenT <= 0 && !hypno;
+      const doLob = !punish && ((this.player.z < 7.8 && Math.random() < 0.62) || Math.random() < 0.16 || b.serveFx === 'brock');
+      const doFake = !punish && !doLob && this.player.z > 13.0 && Math.random() < 0.28;
+      const doDoubleWall = !punish && !doLob && !doFake && Math.random() < 0.42;
+      const doDrop = !punish && !doLob && !doFake && !doDoubleWall && this.player.z > 13.2 && Math.random() < 0.22;
+
+      let tx = openSide * (5.6 + Math.random() * 3.2), tz = t.z > -7.6 ? 10.6 : 14.4, baseT = t.z > -7.6 ? 0.88 : 1.02, shotType = 'topspin', col = '#ff4757', spin = openSide * -2.0;
+      if (punish) { tx = openSide * (6.2 + Math.random() * 2.6); tz = 13.2; baseT = 0.80; col = '#ff3838'; t.jumpY = 0.14; t.jumpVy = 5.4; this._shake(11, 0.24); this._toast('💀 ¡CASTIGO DE TONGAS!', '#ff3838', t.x, 3.0, t.z); }
+      else if (doFake) { t.jumpY = 0.14; t.jumpVy = 4.6; tx = openSide * (4.6 + Math.random() * 3.2); tz = 5.0; baseT = 1.16; shotType = 'slice'; col = '#38bdf8'; this._toast('😏 ¡FINTA DE TONGAS!', '#ffea00', t.x, 3.0, t.z); }
+      else if (doDoubleWall) { tx = openSide * (C.HW - 0.85); tz = 10.0 + Math.random() * 3.4; baseT = 1.02; shotType = 'slice'; spin = openSide * 4.0; col = '#00f3ff'; }
+      else if (doLob) { tx = openSide * (5.2 + Math.random() * 3.2); tz = 13.8; baseT = 1.85; shotType = 'lob'; }
+      else if (doDrop) { tx = openSide * (4.8 + Math.random() * 3.4); tz = 5.2; baseT = 1.18; shotType = 'slice'; col = '#38bdf8'; }
+
+      if (!doLob && !punish && t.guardBrokenT <= 0 && Math.random() < 0.36) t.rushNetT = 2.6;
+      this._launchBallistic(tx, tz, baseT * Math.max(0.76, 1 - this.rally * 0.013) * (hypno ? 1.18 : 1), spin, (t.guardBrokenT > 0 || doLob) ? 3.2 : ((doDrop || doFake) ? 0.25 : 0.44), shotType);
+      finishBossBall(col, punish ? 0.065 : 0.032, true, shotType === 'slice' ? 'slice' : (punish ? 'smash' : 'normal'));
+    }
+
+    _updateHazards(dt) {
+      for (let i = this.hazards.length - 1; i >= 0; i--) {
+        const h = this.hazards[i]; h.life -= dt;
+        if (this.player.diveT <= 0 && Math.hypot(this.player.x - h.x, this.player.z - h.z) <= h.r) this.player.slowT = this.player.id === 'brock' ? 0.22 : 0.45;
+        if (h.life <= 0) this.hazards.splice(i, 1);
+      }
+    }
+
+    _updateDecoys(dt) {
+      for (let i = this.decoys.length - 1; i >= 0; i--) {
+        const d = this.decoys[i];
+        d.x += d.vx * dt; d.y = Math.max(0.2, d.y + d.vy * dt); d.z += d.vz * dt; d.vy -= BASE_G * dt; d.life -= dt;
+        if (Math.abs(d.x) > C.HW) d.vx *= -1;
+        if (d.life <= 0) this.decoys.splice(i, 1);
+      }
+    }
+
+    _updateBall(dt) {
+      const b = this.ball;
+      if (b.held) return;
+      b.trail.push({ x: b.x, y: b.y, z: b.z });
+      if (b.trail.length > 13) b.trail.shift();
+
+      const prevZ = b.z, g = b.effG || BASE_G;
+      b.vx += b.spinX * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.vy -= g * dt; b.y += b.vy * dt;
+
+      this._checkPowerMidFlight(prevZ, b);
+
+      if ((prevZ > 0 && b.z <= 0) || (prevZ < 0 && b.z >= 0)) {
+        if (b.y < C.NET_H + 0.16) { this.netShake = 1.0; this.netImpactX = b.x; window.sfx.netCord(); b.vx *= 0.90; b.vz *= 0.92; }
+        if (b.lastHitter === 'PLAYER' && b.bouncedOpponent && prevZ < 0 && b.z >= 0) { this._toast('🔥 ¡LA TRAJISTE A TU CAMPO!', '#ffea00', b.x, 3.2, 0); window.sfx.crowdCheer(true); this._scorePoint('PLAYER'); return; }
+        if (b.lastHitter === 'BOSS' && b.bouncedOpponent && prevZ > 0 && b.z <= 0) { this._toast('💀 ¡TONGAS LA TRAJO!', '#ff4757', b.x, 3.2, 0); this._scorePoint('BOSS'); return; }
+        b.bouncesOnSide = 0; b.wallRebounded = false;
+      }
+
+      if (b.y <= 0) {
+        b.y = 0; b.bouncesOnSide++;
+        const imp = Math.abs(b.vy); window.sfx.floor(imp / 10);
+        const isWaterSplash = (b.element === 'water' && b.bouncesOnSide === 1);
+        this.bounceMarks.push({ x: b.x, z: b.z, color: b.color, life: isWaterSplash ? 1.2 : 0.9, maxLife: isWaterSplash ? 1.2 : 0.9, splash: isWaterSplash });
+        this._burst3D(b.x, 0.08, b.z, isWaterSplash ? '#7dd3fc' : '#e2c799', isWaterSplash ? 14 : 6, isWaterSplash ? 5.2 : 3.0);
+
+        if (b.bouncesOnSide === 1 && (b.isGlassBreaker || b.isSuperServe || b.serveFx === 'cesar' || (b.element === 'fighting' && b.z < 0 && !b.power))) {
+          this._addFloorCrack(b.x, b.z, b.serveFx === 'cesar' ? 1.45 : 1.15, b.color); this._shake(b.serveFx === 'cesar' ? 10 : 12, 0.22);
+        }
+        if (b.bossPower === 'panadero' && !b.panaderoDropped && b.z > 0.5) {
+          b.panaderoDropped = true; this.hazards.push({ x: b.x, z: b.z, r: 2.2, life: 7.5 });
+          if (this.hazards.length > 3) this.hazards.shift();
+          this._burst3D(b.x, 0.2, b.z, '#ff9f1a', 18, 6); this._toast('🥐 ¡CARAMELO EN PISTA!', '#ff9f1a', b.x, 2.0, b.z);
+        }
+        const onBoss = b.z < 0;
+        if (b.lastHitter === 'PLAYER' && onBoss) { b.bouncedOpponent = true; if (b.bouncesOnSide === 1) this._triggerPowerBounceEffects(b); }
+        if (b.lastHitter === 'BOSS' && !onBoss) b.bouncedOpponent = true;
+        if (b.bouncesOnSide >= 2) { this._scorePoint(onBoss ? 'PLAYER' : 'BOSS'); return; }
+
+        if (b.power === 'brock' && b.bouncesOnSide === 1) { b.vy = 2.4; b.vx *= 0.72; b.vz *= 0.74; }
+        else if (b.shotType === 'slice' || b.serveFx === 'brock') { b.vy = Math.max(2.8, imp * (b.serveFx === 'brock' ? 0.44 : 0.52)); b.vx *= 0.80; b.vz *= 0.78; }
+        else if (!b.leafBreakDone) { b.vy = Math.max(5.0, imp * 0.74); b.vx *= 0.92; b.vz *= 0.92; }
+        b.effG = BASE_G; b.squashT = 0.09;
+      }
+
+      if (b.x <= -C.HW + 0.25 || b.x >= C.HW - 0.25) {
+        const isL = b.x < 0;
+        const sIn = Math.abs(b.vx), az = Math.abs(b.z);
+        const stepZ1 = C.STEP_Z1 || 14.2, stepZ2 = C.STEP_Z2 || 9.8, stepGH = C.STEP_GLASS_H || 2.1, fenceH = C.FENCE_H || 3.2;
+        const hitFence = (az < stepZ2) || (az < stepZ1 && b.y > stepGH);
+
+        if (b.bouncedOpponent && b.y > fenceH) {
+          if (b.lastHitter === 'PLAYER' && b.z < 0 && (this.phase < 3 || this.climaxDuel || this.saiyanTeleportsLeft <= 0 || this.tongas.guardBrokenT > 0 || this.player.finisherReady)) {
+            window.sfx.crowdCheer(true); this._shake(14, 0.30);
+            this._burst3D(b.x, b.y, b.z, '#ffea00', 24, 8);
+            this._toast('🚀 ¡¡LA SACASTE POR TRES!!', '#ffea00', b.x * 0.7, 3.4, b.z);
+            this._scorePoint('PLAYER'); return;
+          }
+          if (b.lastHitter === 'BOSS' && b.z > 0) {
+            this._toast('💀 ¡TONGAS LA SACÓ POR TRES!', '#ff4757', b.x * 0.7, 3.4, b.z);
+            this._scorePoint('BOSS'); return;
+          }
+        }
+
+        b.x = isL ? (-C.HW + 0.25) : (C.HW - 0.25);
+
+        if (b.lastHitter === 'PLAYER' && b.z < -0.25 && !b.bouncedOpponent) {
+          window.sfx.wall(sIn / 8, hitFence); window.sfx.outCall();
+          this.wallRipples.push({ x: isL ? -C.HW : C.HW, y: b.y, z: b.z, side: isL ? 'left' : 'right', color: '#ff3838', life: 0.55, maxLife: 0.55 });
+          this._toast(hitFence ? '❌ ¡MALA! REJA DIRECTA' : '❌ ¡MALA! CRISTAL DIRECTO', '#ff4757', b.x, 2.4, b.z);
+          this._scorePoint('BOSS'); return;
+        }
+        if (b.lastHitter === 'BOSS' && b.z > 0.25 && !b.bouncedOpponent && !b.isGlassBreaker) {
+          window.sfx.wall(sIn / 8, hitFence); window.sfx.outCall();
+          this.wallRipples.push({ x: isL ? -C.HW : C.HW, y: b.y, z: b.z, side: isL ? 'left' : 'right', color: '#2ed573', life: 0.55, maxLife: 0.55 });
+          this._toast(hitFence ? '✅ ¡MALA DE TONGAS! (REJA)' : '✅ ¡MALA DE TONGAS! (CRISTAL)', '#2ed573', b.x, 2.4, b.z);
+          this._scorePoint('PLAYER'); return;
+        }
+
+        if (hitFence && this.rally === 1 && b.bouncedOpponent && az < 8.6) {
+          window.sfx.wall(sIn / 8, true); window.sfx.outCall();
+          this.wallRipples.push({ x: isL ? -C.HW : C.HW, y: b.y, z: b.z, side: isL ? 'left' : 'right', color: '#fbbf24', life: 0.55, maxLife: 0.55 });
+          const pServed = b.lastHitter === 'PLAYER';
+          this._toast(pServed ? '❌ ¡FALTA! SAQUE A LA REJA' : '✅ ¡FALTA DE TONGAS! (REJA)', pServed ? '#ff4757' : '#2ed573', b.x, 2.4, b.z);
+          this._scorePoint(pServed ? 'BOSS' : 'PLAYER'); return;
+        }
+
+        const boost = b.cableBoost || b.wallBoost || b.bossPower === 'motorizado';
+        if (hitFence) {
+          b.vx = (isL ? 1 : -1) * Math.max(4.0, sIn * (boost ? 1.05 : 0.72));
+          b.vz = b.vz * (0.68 + Math.random() * 0.48) + (Math.random() - 0.5) * 5.2;
+          b.vy = Math.max(3.2, Math.abs(b.vy) * 0.75 + (Math.random() - 0.2) * 2.4);
+          b.spinX *= -0.35; b.squashT = 0.12;
+          window.sfx.wall(sIn / 8, true);
+          this.wallRipples.push({ x: isL ? -C.HW : C.HW, y: b.y, z: b.z, side: isL ? 'left' : 'right', color: '#fbbf24', life: 0.5, maxLife: 0.5 });
+          this._burst3D(b.x, b.y, b.z, '#fbbf24', 12, 5.8);
+          this._toast('⚡ ¡REJA LOCA!', '#fbbf24', b.x * 0.8, 2.2, b.z);
+        } else {
+          b.vx = (isL ? 1 : -1) * Math.max(4.8, sIn * (boost ? 1.22 : 0.86));
+          if (b.wallBoost) { b.element = 'grass'; b.color = '#2ed573'; }
+          b.vz *= 0.94; b.spinX *= -0.45; b.squashT = 0.11;
+          window.sfx.wall(sIn / 8, false);
+          this.wallRipples.push({ x: isL ? -C.HW : C.HW, y: b.y, z: b.z, side: isL ? 'left' : 'right', color: b.bossPower === 'motorizado' ? '#ff3838' : (boost ? '#2ed573' : '#00f3ff'), life: 0.5, maxLife: 0.5 });
+          this._burst3D(b.x, b.y, b.z, boost ? '#2ed573' : b.color, boost ? 16 : 10, 5.2);
+        }
+      }
+
+      const wRest = b.shotType === 'slice' ? 0.46 : 0.66;
+      if (b.z >= C.WALL_Z - 0.25) {
+        b.z = C.WALL_Z - 0.25; const sIn = Math.abs(b.vz); b.squashT = 0.10;
+        if (b.contrapared && b.lastHitter === 'PLAYER') {
+          b.contrapared = false; window.sfx.contrapared();
+          this.wallRipples.push({ x: b.x, y: b.y, z: C.WALL_Z, side: 'back', color: '#ffea00', life: 0.55, maxLife: 0.55 });
+          this._launchBallistic(Math.max(-C.HW + 1.4, Math.min(C.HW - 1.4, -this.tongas.x * 0.6)), -14.8, 1.65, 0, 3.6, 'lob');
+          this._toast('🧱 ¡CONTRAPARED ARGENTINA!', '#ffea00', b.x, 2.4, C.WALL_Z - 1.6);
+          this._burst3D(b.x, b.y, C.WALL_Z, '#00f3ff', 14, 5.2); return;
+        }
+        if (b.isGlassBreaker) {
+          window.sfx.glassShatter(); this._shake(22, 0.50);
+          this._burst3D(b.x, Math.max(0.8, b.y), C.WALL_Z, '#e0f7ff', 32, 9.5);
+          this._burst3D(b.x, Math.max(0.8, b.y), C.WALL_Z, '#ff3838', 18, 7.5);
+          this._toast('💥 ¡¡PAFFFF!! ¡REVENTÓ TU CRISTAL!', '#ff3838', b.x, 2.8, C.WALL_Z - 2); this._scorePoint('BOSS'); return;
+        }
+        if (b.lastHitter === 'BOSS' && !b.bouncedOpponent) {
+          window.sfx.wall(sIn / 9, false); window.sfx.outCall();
+          this._toast('✅ ¡LARGA DE TONGAS! (OUT)', '#2ed573', b.x, 2.4, C.WALL_Z - 1.5); this._scorePoint('PLAYER'); return;
+        }
+        window.sfx.wall(sIn / 10, false); this.wallRipples.push({ x: b.x, y: b.y, z: C.WALL_Z, side: 'back', color: '#00f3ff', life: 0.50, maxLife: 0.50 });
+        if (!b.wallRebounded) {
+          b.wallRebounded = true; if (b.lastHitter === 'BOSS') b.bouncedOpponent = true;
+          b.vz = -sIn * wRest; b.vy = Math.max(b.vy * 0.88, Math.min(6.0, sIn * 0.36)); b.vx *= 0.88;
+          this._toast('🧱 ¡CRISTAL!', '#00f3ff', b.x, 1.9, b.z - 1.4);
+        } else { this._scorePoint('BOSS'); return; }
+      } else if (b.z <= -C.WALL_Z + 0.25) {
+        b.z = -C.WALL_Z + 0.25; const sIn = Math.abs(b.vz); b.squashT = 0.10;
+        const backFence = b.y > (C.GLASS_H || 3.2);
+        if (b.lastHitter === 'PLAYER' && !b.bouncedOpponent && !b.isOverdrive) {
+          window.sfx.wall(sIn / 9, backFence); window.sfx.outCall();
+          this.wallRipples.push({ x: b.x, y: b.y, z: -C.WALL_Z, side: 'back', color: '#ff3838', life: 0.55, maxLife: 0.55 });
+          this._toast('❌ ¡LARGA AL FONDO! (OUT)', '#ff4757', b.x, 2.5, -C.WALL_Z + 1.5); this._scorePoint('BOSS'); return;
+        }
+        if (b.isOverdrive && b.bouncesOnSide >= 1 && (this.phase < 3 || this.climaxDuel || this.saiyanTeleportsLeft <= 0 || this.tongas.guardBrokenT > 0 || this.player.finisherReady)) {
+          window.sfx.glassShatter(); this._addGlassCrack(b.x, b.y, -C.WALL_Z, 'back', false); this._shake(20, 0.45);
+          this._burst3D(b.x, Math.max(1.0, b.y), -C.WALL_Z, '#e0f7ff', 26, 8.5);
+          this._toast('🚀 ¡POR TRES IMPARABLE!', '#ffea00', b.x, 3.2, -C.WALL_Z);
+          window.sfx.crowdCheer(true); this._scorePoint('PLAYER'); return;
+        }
+        window.sfx.wall(sIn / 10, backFence); this.wallRipples.push({ x: b.x, y: b.y, z: -C.WALL_Z, side: 'back', color: backFence ? '#fbbf24' : '#ff2a85', life: 0.48, maxLife: 0.48 });
+        if (!b.wallRebounded) {
+          b.wallRebounded = true; if (b.lastHitter === 'PLAYER') b.bouncedOpponent = true;
+          b.vz = sIn * wRest; b.vy = Math.max(b.vy * 0.88, Math.min(6.0, sIn * 0.36)); b.vx *= 0.88;
+        } else { this._scorePoint('PLAYER'); return; }
+      }
+
+      if (b.lastHitter === 'PLAYER' && b.z < -0.5 && b.y < 3.1 && this.tongas.stunT <= 0) {
+        const reach = this.tongas.guardBrokenT > 0 ? 1.75 : (this.phase === 3 && !this.climaxDuel ? (this.saiyanTeleportsLeft <= 0 ? 2.7 : 3.2) : 2.8);
+        if (Math.hypot(b.x - this.tongas.x, b.z - this.tongas.z) <= reach) this._hitBallTongas(false, false);
+      }
+    }
+
+    _scorePoint(winner) {
+      this.hazards = []; this.decoys = []; this.blackoutT = 0; this.clash.active = false;
+      const T = window.TONGAS_DATA;
+      if (winner === 'PLAYER') {
+        if (this.climaxDuel && !this.player.finisherReady) {
+          this._chargeClimaxAscension(24); this.server = 'PLAYER'; this.crowdExcite = 1.0; window.sfx.point(true);
+          this._toast(`🔥 ¡VENTAJA ${this.heroCfg.name}! (+ASCENSIÓN)`, '#2ed573', 0, 3.3, 0);
+          this.tongasBubble = { text: '¡Todavía sigo acá! ¡Dame más!', timer: 2.2 };
+        } else if (this.phase === 3 && !this.climaxDuel && !this.player.finisherReady && this.saiyanTeleportsLeft > 0 && this.tongas.guardBrokenT <= 0) {
+          this.saiyanTeleportsLeft = Math.max(0, this.saiyanTeleportsLeft - 1);
+          this._damageTongasGuard(45);
+          this.server = 'PLAYER'; this.player.energy = Math.min(100, this.player.energy + 22);
+          this.crowdExcite = 1.0; window.sfx.point(true);
+          if (!this.player.finisherReady) {
+            this._toast(
+              this.saiyanTeleportsLeft > 0
+                ? `🔥 ¡PRESIÓN SAIA! (Blinks: ${this.saiyanTeleportsLeft} rest.)`
+                : '⚡ ¡SÚPER TONGAS SIN KI! ¡UN PUNTO MÁS O ROMPELE LA GUARDIA!',
+              '#ffea00', 0, 3.3, 0
+            );
+          }
+          if (this.saiyanTeleportsLeft === 0 && !this.player.finisherReady) this.weakBannerT = Math.max(this.weakBannerT, 3.6);
+          this.tongasBubble = { text: '¡Tsk! ¡No me vas a desgastar tan fácil!', timer: 2.3 };
+        } else {
+          this.pScore++; this.server = 'PLAYER';
+          if (!this.climaxDuel) this.player.energy = Math.min(100, this.player.energy + 18);
+          this.tongas.guard = Math.min(100, this.tongas.guard + 42);
+          if (this.phase === 2) this.tongas.energy = Math.min(100, this.tongas.energy + 35);
+          this.crowdExcite = 1.0; window.sfx.point(true);
+          this._toast(`🎾 ¡PUNTO ${this.heroCfg.name}! (${this.pScore} - ${this.bScore})`, '#2ed573', 0, 3.3, 0);
+          this.tongasBubble = { text: T.tauntPlayerScore[this.pScore % T.tauntPlayerScore.length], timer: 2.3 };
+        }
+      } else {
+        this.bScore++; this.server = 'BOSS';
+        if (this.phase === 2) this.tongas.energy = Math.min(100, this.tongas.energy + 18);
+        window.sfx.point(false);
+        this._toast(`💀 PUNTO TONGAS (${this.pScore} - ${this.bScore})`, '#ff4757', 0, 3.3, 0);
+        this.tongasBubble = { text: T.tauntBossScore[this.bScore % T.tauntBossScore.length], timer: 2.3 };
+      }
+
+      const isFinalPt = this._isBossWinScore() || this._isPlayerWinScore();
+      if (isFinalPt) this.slowMo = 0.65;
+      this._shake(isFinalPt ? 16 : 10, 0.30);
+      this.state = 'POINT'; this.freezeT = isFinalPt ? 1.65 : 1.35;
+    }
+
+    _isBossWinScore() { return (this.bScore >= WIN_SCORE + 1 && this.bScore - this.pScore >= 2); }
+    _isPlayerWinScore() { return (this.pScore >= WIN_SCORE && this.pScore - this.bScore >= 2); }
+    _checkMatchEnd() {
+      if (this._isBossWinScore()) { this._openEndOverlay(false); return true; }
+      if (this._isPlayerWinScore()) { this.slowMo = 0; this._launchFinaleCinematic(); return true; }
+      return false;
+    }
+
+    _openEndOverlay(pWon) {
+      this.state = 'END'; this.finaleCine.active = false; window.sfx.stopMusic();
+      if (pWon) window.sfx.crowdCheer(true);
+      document.getElementById('end-title').textContent = pWon ? '🏆 ¡GANASTE EL FRAGMENTO!' : '💀 SUPER TONGAS TE BAILÓ';
+      document.getElementById('end-title').style.color = pWon ? '#2ed573' : '#ff4757';
+      document.getElementById('end-score').textContent = `${this.pScore} - ${this.bScore}`;
+      document.getElementById('end-quote').textContent = pWon ? '“La verdad... te dejé ganar para ver si estaban listos. Pero quiero revancha YA.”' : window.TONGAS_DATA.winQuote;
+      const mins = Math.floor(this.matchTime / 60), secs = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
+      document.getElementById('end-stats').textContent = `Rally Máx: ${this.maxRally} golpes · Max Power: ${this.perfectHits} · Duración: ${mins}:${secs}`;
+      document.getElementById('end-overlay').classList.remove('hidden');
+    }
+
+    _getReticleAlpha() {
+      if (!this.ball || this.ball.lastHitter === 'PLAYER') return 0;
+      if (this.phase >= 3 || this.ball.bossPower || this.ball.isSuperServe || this.ball.isGlassBreaker) return 0;
+      return this.phase === 2 ? 0.36 : 1.0;
+    }
+
+    _render() {
+      const W = canvas.width, H = canvas.height;
+      const sc = R3D.beginScene ? R3D.beginScene(ctx, W, H) : { ctx, W, H };
+      const sCtx = sc.ctx, sW = sc.W, sH = sc.H;
+      const endScene = () => { if (R3D.endScene) R3D.endScene(ctx, W, H); };
+
+      R3D.drawBackdrop(sCtx, sW, sH, this.time, this.phase, this.crowdExcite, this.climaxDuel);
+      if (this.state === 'SELECT') { endScene(); return; }
+
+      if (this.state === 'DEV') {
+        R3D.drawCourt3D(sCtx, sW, sH, this.wallRipples, this.skidMarks, this.bounceMarks, this.floorCracks, this.glassCracks, this.time, this.bossPuddles);
+        const hasBall = !!(this.ball && this.ball.y > -2 && !this.dev.lineup);
+        const franHov = !!(this.player && this.player.id === 'fran' && (this.player.franPreStage === 'hover' || this.player.serveTossActive));
+        const devBallOpts = { reticleAlpha: 0, psychicPreServe: franHov };
+
+        if (hasBall && this.ball.z < 0) R3D.drawBall3D(sCtx, this.ball, this.decoys, null, sW, sH, this.time, devBallOpts);
+        R3D.drawNet3D(sCtx, sW, sH, this.netShake, this.netImpactX);
+        R3D.drawAfterimages3D(sCtx, this.afterimages, sW, sH);
+
+        if (this.dev.lineup) {
+          for (const e of this.dev.lineupEnts) R3D.drawCharacter3D(sCtx, e, sW, sH, 'back', e.id !== 'tongas', this.time);
+        } else {
+          const isBossDev = (this.dev.charId === 'tongas' || this.dev.charId === 'supertongas');
+          R3D.prepareCharacterRig(this.player, 'back', !isBossDev, this.time);
+          const attached = (hasBall && this.ball.z >= 0) ? { ball: this.ball, decoys: this.decoys, landing: null, opts: devBallOpts } : null;
+          R3D.drawCharacter3D(sCtx, this.player, sW, sH, 'back', !isBossDev, this.time, attached);
+        }
+
+        R3D.drawImpactRings3D(sCtx, this.impactRings, sW, sH);
+        for (const pt of this.particles) {
+          const pp = R3D.cam.project(pt.x, pt.y, pt.z, sW, sH); if (!pp) continue;
+          sCtx.save(); sCtx.globalAlpha = Math.max(0, pt.life / pt.maxLife); sCtx.fillStyle = pt.color;
+          sCtx.beginPath(); sCtx.arc(pp.x, pp.y, Math.max(1.2, (pp.scale / 54) * pt.size), 0, Math.PI * 2); sCtx.fill(); sCtx.restore();
+        }
+        endScene();
+
+        if (this.dev.lineup) {
+          for (const e of this.dev.lineupEnts) {
+            const lp = R3D.cam.project(e.x, 2.35, e.z, W, H);
+            if (lp) {
+              ctx.save(); ctx.textAlign = 'center'; ctx.font = '900 12px "Orbitron", sans-serif';
+              ctx.fillStyle = '#070514'; ctx.fillText(e.name, lp.x + 1, lp.y + 1);
+              ctx.fillStyle = e.color || '#ffea00'; ctx.fillText(e.name, lp.x, lp.y); ctx.restore();
+            }
+          }
+        }
+        ctx.textAlign = 'center';
+        for (const ts of this.toasts) {
+          const tp = R3D.cam.project(ts.x, ts.y, ts.z, W, H); if (!tp) continue;
+          ctx.save(); ctx.globalAlpha = Math.min(1, ts.life * 2); ctx.font = '900 18px "Orbitron", sans-serif';
+          ctx.fillStyle = '#070514'; ctx.fillText(ts.text, tp.x + 2, tp.y + 2);
+          ctx.fillStyle = ts.color; ctx.fillText(ts.text, tp.x, tp.y); ctx.restore();
+        }
+        R3D.drawAnimeCutInCanvas(ctx, W, H, this.cutIn);
+        return;
+      }
+
+      R3D.prepareCharacterRig(this.tongas, 'front', false, this.time);
+      R3D.prepareCharacterRig(this.player, 'back', true, this.time);
+      R3D.drawCourt3D(sCtx, sW, sH, this.wallRipples, this.skidMarks, this.bounceMarks, this.floorCracks, this.glassCracks, this.time, this.bossPuddles);
+
+      if (this.state === 'SERVE' && this.server === 'PLAYER') {
+        const sAim = this._getServeAim();
+        R3D.drawServeAim3D(sCtx, this.player, sAim.tx, sAim.tz, this.player.arch.elemCol, this.serveSide, sW, sH, this.time);
+      }
+
+      if (this.state === 'PLAY' && this.player.charge > 0.03) {
+        const ix = ((this.keys['KeyD'] || this.keys['ArrowRight']) ? 1 : 0) - ((this.keys['KeyA'] || this.keys['ArrowLeft']) ? 1 : 0);
+        const iz = ((this.keys['KeyS'] || this.keys['ArrowDown']) ? 1 : 0) - ((this.keys['KeyW'] || this.keys['ArrowUp']) ? 1 : 0);
+        const aim = this._getAimTarget(this.player.chargeType, ix, iz);
+        const col = this.player.chargeType === 'slice' ? '#38bdf8' : (this.player.chargeType === 'lob' ? '#2ed573' : this.player.color);
+        R3D.drawAimMarker3D(sCtx, this.player, aim.tx, aim.tz, col, this.player.charge, this.player.chargeType === 'lob', sW, sH, aim.isOutRisk);
+      }
+
+      if (this.state === 'INTRO') {
+        const p = Math.min(1, this.introT / 1.3);
+        R3D.drawRostremkran3D(sCtx, 0, 14 * (1 - p) + 0.6, -28 + p * 8, sW, sH, p < 0.98);
+      }
+      if ((this.state === 'INTRO' || this.state === 'DIALOGUE') && R3D.drawCenterCrystal) {
+        R3D.drawCenterCrystal(sCtx, sW, sH, this.time);
+      }
+
+      for (const hz of this.hazards) {
+        const hp = R3D.cam.project(hz.x, 0, hz.z, sW, sH); if (!hp) continue;
+        const r = (hp.scale / 54) * hz.r * 26;
+        sCtx.save(); sCtx.fillStyle = 'rgba(255, 159, 26, 0.28)'; sCtx.strokeStyle = '#ff9f1a'; sCtx.lineWidth = 1.8;
+        sCtx.beginPath(); sCtx.ellipse(hp.x, hp.y, r, r * 0.42, 0, 0, Math.PI * 2); sCtx.fill(); sCtx.stroke();
+        sCtx.font = `${Math.max(10, Math.round(r * 0.70))}px sans-serif`; sCtx.textAlign = 'center'; sCtx.textBaseline = 'middle';
+        sCtx.fillText('🥐', hp.x, hp.y - 2); sCtx.restore();
+      }
+
+      const landing = this.state === 'PLAY' ? this._predictLanding() : null;
+      const franHovering = !!(this.player && this.player.id === 'fran' && (this.player.franPreStage === 'hover' || this.player.serveTossActive));
+      const ballOpts = { reticleAlpha: this._getReticleAlpha(), psychicSense: !!(this.player && this.player.id === 'fran'), psychicPreServe: franHovering };
+      const ballOnBoss = !!(this.ball && this.ball.z < 0);
+
+      R3D.drawAfterimages3D(sCtx, this.afterimages, sW, sH);
+      R3D.drawCharacter3D(sCtx, this.tongas, sW, sH, 'front', false, this.time, ballOnBoss ? { ball: this.ball, decoys: this.decoys, landing, opts: ballOpts } : null);
+
+      if (this.blackoutT > 0) {
+        sCtx.fillStyle = `rgba(4, 2, 14, ${Math.min(0.76, this.blackoutT * 0.85).toFixed(2)})`;
+        sCtx.fillRect(0, 0, sW, sH);
+      }
+
+      R3D.drawNet3D(sCtx, sW, sH, this.netShake, this.netImpactX);
+      R3D.drawCharacter3D(sCtx, this.player, sW, sH, 'back', true, this.time, (!ballOnBoss && this.ball) ? { ball: this.ball, decoys: this.decoys, landing, opts: ballOpts } : null);
+      R3D.drawImpactRings3D(sCtx, this.impactRings, sW, sH);
+
+      if (this.state === 'SERVE' && this.server === 'PLAYER' && this.serveStep === 'TOSS') {
+        const arch = this.player.arch;
+        const maxH = arch.dropG ? (25 / (2 * BASE_G * arch.dropG)) : 1.5;
+        const norm = this.player.id === 'fran'
+          ? (0.5 - 0.5 * Math.cos(this.franTossT * 3.6))
+          : (this.serveDropBounced ? Math.max(0, Math.min(1, this.ball.y / Math.max(1.0, maxH * 0.92))) : 0.12);
+        R3D.drawServeGauge3D(sCtx, this.player, this.ball, sW, sH, { norm, sweetStart: arch.sweet, color: arch.elemCol, label: arch.serveLbl, maxLabel: `MAX ${arch.serveLbl}!` });
+      }
+
+      for (const pt of this.particles) {
+        const pp = R3D.cam.project(pt.x, pt.y, pt.z, sW, sH); if (!pp) continue;
+        sCtx.save(); sCtx.globalAlpha = Math.max(0, pt.life / pt.maxLife); sCtx.fillStyle = pt.color;
+        sCtx.beginPath(); sCtx.arc(pp.x, pp.y, Math.max(1.2, (pp.scale / 54) * pt.size), 0, Math.PI * 2); sCtx.fill(); sCtx.restore();
+      }
+
+      endScene();
+
+      if (this.tongasBubble.timer > 0 && this.state !== 'FINALE_DIALOGUE') {
+        const tp = R3D.cam.project(this.tongas.x, 3.0, this.tongas.z, W, H);
+        if (tp) {
+          ctx.save(); ctx.font = 'bold 13px "Rajdhani", sans-serif';
+          const tw = Math.min(300, ctx.measureText(this.tongasBubble.text).width + 22);
+          const minBottom = this.weakBannerT > 0 ? 142 : 106;
+          const by = Math.max(minBottom, tp.y);
+          const bx = Math.max(tw * 0.5 + 10, Math.min(W - tw * 0.5 - 10, tp.x));
+          ctx.fillStyle = 'rgba(10, 8, 26, 0.92)'; ctx.strokeStyle = '#ffea00'; ctx.lineWidth = 2;
+          ctx.fillRect(bx - tw / 2, by - 26, tw, 26); ctx.strokeRect(bx - tw / 2, by - 26, tw, 26);
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(this.tongasBubble.text, bx, by - 9, tw - 12); ctx.restore();
+        }
+      }
+
+      if (this.state === 'PLAY') R3D.drawRearBounceRadar(ctx, W, H, this.ball, this.time);
+
+      ctx.textAlign = 'center';
+      for (const ts of this.toasts) {
+        const tp = R3D.cam.project(ts.x, ts.y, ts.z, W, H); if (!tp) continue;
+        ctx.save(); ctx.globalAlpha = Math.min(1, ts.life * 2); ctx.font = '900 18px "Orbitron", sans-serif';
+        ctx.fillStyle = '#070514'; ctx.fillText(ts.text, tp.x + 2, tp.y + 2);
+        ctx.fillStyle = ts.color; ctx.fillText(ts.text, tp.x, tp.y); ctx.restore();
+      }
+
+      if (this.clash.active) R3D.drawPowerClash3D(ctx, W, H, this.clash, this.time);
+      if (this.state !== 'FINALE_CINE' && this.state !== 'FINALE_DIALOGUE' && !this.clash.active) this._drawHUD(W, H);
+      R3D.drawAnimeCutInCanvas(ctx, W, H, this.cutIn);
+      R3D.drawCinematicOverlay(ctx, W, H, this.finaleCine);
+
+      if (this._lastErr) {
+        ctx.fillStyle = 'rgba(180,20,20,0.9)'; ctx.fillRect(12, H - 36, W - 24, 26);
+        ctx.fillStyle = '#fff'; ctx.font = '12px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('ERR: ' + this._lastErr, 20, H - 19);
+      }
+    }
+
+    _drawHUD(W, H) {
+      if (this.state === 'INTRO') return;
+      const bw = Math.min(580, W - 36), bx = (W - bw) * 0.5;
+      const borderCol = this.climaxDuel ? '#38bdf8' : (this.phase === 3 ? '#ffea00' : (this.tongas.energy >= 100 && this.phase === 2 ? '#a855f7' : '#00f3ff'));
+      ctx.fillStyle = 'rgba(8, 10, 28, 0.88)'; ctx.strokeStyle = borderCol; ctx.lineWidth = 2;
+      ctx.fillRect(bx, 8, bw, 58); ctx.strokeRect(bx, 8, bw, 58);
+
+      ctx.font = '900 15px "Orbitron", sans-serif';
+      ctx.textAlign = 'left'; ctx.fillStyle = this.player.color; ctx.fillText(`${this.player.name}  ${this.pScore}`, bx + 16, 29);
+      const tag = this.climaxDuel ? (this.player.finisherReady ? '⚡ ¡MATCH POINT FINAL!' : '⚔️ 11-11 · DUELO PURO') : (this.phase === 3 ? '🔥 FASE 3 · SUPER SAIA' : `FASE ${this.phase} · RALLY x${this.rally}`);
+      ctx.textAlign = 'center'; ctx.fillStyle = this.climaxDuel ? '#38bdf8' : (this.phase === 3 ? '#ffea00' : '#00f3ff'); ctx.fillText(tag, W * 0.5, 29);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffea00'; ctx.fillText(`${this.bScore}  ${this.phase === 3 && !this.climaxDuel ? 'SUPER TONGAS' : 'TONGAS'}`, bx + bw - 16, 29);
+
+      const fullW = bw - 32;
+      if (this.climaxDuel) {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(bx + 16, 40, fullW, 16);
+        ctx.fillStyle = this.player.finisherReady ? '#ffea00' : '#38bdf8';
+        ctx.fillRect(bx + 16, 40, fullW * Math.max(0, Math.min(1, this.player.energy / 100)), 16);
+        ctx.font = 'bold 10px "Orbitron", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = this.player.finisherReady ? '#070514' : '#ffffff';
+        ctx.fillText(this.player.finisherReady ? '★★★ ¡TONGAS DEBILITADO! APRETÁ [E] PARA REMATARLO ★★★' : `⚔️ SIN PODERES · CARGANDO ASCENSIÓN ${Math.floor(this.player.energy)}%`, W * 0.5, 52);
+      } else if (this.phase === 3) {
+        if (this.player.finisherReady) {
+          ctx.fillStyle = '#ffea00'; ctx.fillRect(bx + 16, 40, fullW, 16);
+          ctx.font = 'bold 10px "Orbitron", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#070514';
+          ctx.fillText('★★★ ¡TONGAS DEBILITADO! APRETÁ [E] PARA REMATARLO ★★★', W * 0.5, 52);
+        } else {
+          const halfBar = (bw - 44) * 0.5;
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(bx + 16, 41, halfBar, 14);
+          ctx.fillStyle = this.tongas.guardBrokenT > 0 ? '#00f3ff' : '#ffea00';
+          ctx.fillRect(bx + 16, 41, halfBar * Math.max(0, this.tongas.guard / this.tongas.maxGuard), 14);
+          ctx.font = 'bold 9.5px "Orbitron", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#070514';
+          ctx.fillText(this.tongas.guardBrokenT > 0 ? 'GUARDIA ROTA' : 'GUARDIA SAIA', bx + 16 + halfBar * 0.5, 51);
+
+          const tx2 = bx + 28 + halfBar, tpRatio = Math.max(0, Math.min(1, this.saiyanTeleportsLeft / 4));
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(tx2, 41, halfBar, 14);
+          ctx.fillStyle = this.saiyanTeleportsLeft > 0 ? '#f97316' : '#2ed573'; ctx.fillRect(tx2, 41, halfBar * tpRatio, 14);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(this.saiyanTeleportsLeft > 0 ? `⚡ TP SAIA: ${this.saiyanTeleportsLeft}/4` : '🔥 ¡SIN TP! ¡GANÁ 1 PUNTO!', tx2 + halfBar * 0.5, 51);
+        }
+      } else {
+        const halfBar = (bw - 44) * 0.5;
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(bx + 16, 41, halfBar, 14);
+        ctx.fillStyle = this.tongas.guardBrokenT > 0 ? '#00f3ff' : '#ffea00';
+        ctx.fillRect(bx + 16, 41, halfBar * Math.max(0, this.tongas.guard / this.tongas.maxGuard), 14);
+        ctx.font = 'bold 9.5px "Orbitron", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#070514';
+        ctx.fillText(this.tongas.guardBrokenT > 0 ? 'GUARDIA ROTA' : 'GUARDIA TONGAS', bx + 16 + halfBar * 0.5, 51);
+
+        const tx2 = bx + 28 + halfBar, tp = this.phase === 1 ? 0 : Math.max(0, Math.min(1, this.tongas.energy / 100));
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(tx2, 41, halfBar, 14);
+        ctx.fillStyle = tp >= 1 ? '#ff2a85' : '#a855f7'; ctx.fillRect(tx2, 41, halfBar * tp, 14);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(this.phase === 1 ? 'CALENTAMIENTO' : (tp >= 1 ? '⚡ PODER LISTO!' : `PODER TONGAS ${Math.floor(this.tongas.energy)}%`), tx2 + halfBar * 0.5, 51);
+      }
+
+      if (this.weakBannerT > 0) {
+        ctx.save(); ctx.fillStyle = 'rgba(7, 5, 20, 0.88)'; ctx.fillRect(0, 76, W, 38);
+        ctx.fillStyle = this.player.finisherReady ? '#ffea00' : '#38bdf8'; ctx.fillRect(0, 76, W, 2); ctx.fillRect(0, 112, W, 2);
+        ctx.font = '900 14.5px "Orbitron", sans-serif'; ctx.textAlign = 'center';
+        const bannerTxt = this.player.finisherReady
+          ? '⚡ ¡PARECE QUE TONGAS SE DEBILITA! ¡ES TU OPORTUNIDAD — APRETÁ [E]! ⚡'
+          : (this.climaxDuel
+            ? '⚔️ ¡11 - 11! SIN PODERES · ¡AGUANTÁ EL PELOTEO HASTA CARGAR TU ASCENSIÓN! ⚔️'
+            : '🔥 ¡SÚPER TONGAS SIN KI! ¡GANÁ EL PUNTO O ROMPELE LA GUARDIA! 🔥');
+        ctx.fillText(bannerTxt, W * 0.5, 100);
+        ctx.restore();
+      }
+
+      const ey = H - 44, ew = 295, sw = 135, gap = 12, startX = (W - (ew + sw + gap)) * 0.5;
+      ctx.fillStyle = 'rgba(8, 10, 28, 0.90)'; ctx.fillRect(startX, ey, ew, 22);
+      const ep = this.player.finisherReady ? 1 : (this.player.energy / 100);
+      ctx.fillStyle = this.player.finisherReady ? '#ffea00' : (this.climaxDuel ? '#38bdf8' : (ep >= 1 ? '#ffea00' : (ep >= 0.5 ? this.player.color : '#475569')));
+      ctx.fillRect(startX + 2, ey + 2, (ew - 4) * ep, 18);
+      ctx.strokeStyle = (this.player.finisherReady || (!this.climaxDuel && ep >= 0.5)) ? '#ffea00' : '#64748b'; ctx.lineWidth = 2; ctx.strokeRect(startX, ey, ew, 22);
+      ctx.textAlign = 'center'; ctx.font = 'bold 10px "Orbitron", sans-serif'; ctx.fillStyle = this.player.finisherReady ? '#070514' : '#fff';
+      const lbl = this.player.finisherReady ? `★★★ [E] ASCENSIÓN: ${this.player.powerName}!! ★★★` : (this.climaxDuel ? `⚔️ ASCENSIÓN ${Math.floor(this.player.energy)}% (SIN PODERES)` : (ep >= 1 ? `★ [E] OVERDRIVE: ${this.player.powerName}` : (ep >= 0.5 ? `⚡ [E] ${this.player.powerName}` : `ENERGÍA ${Math.floor(this.player.energy)}%`)));
+      ctx.fillText(lbl, startX + ew * 0.5, ey + 15);
+
+      const sx = startX + ew + gap, sp = Math.max(0, Math.min(1, this.player.stamina / this.player.maxStamina));
+      ctx.fillStyle = 'rgba(8, 10, 28, 0.90)'; ctx.fillRect(sx, ey, sw, 22);
+      ctx.fillStyle = sp < 0.30 ? '#ff4757' : (sp < 0.55 ? '#ffea00' : '#2ed573'); ctx.fillRect(sx + 2, ey + 2, (sw - 4) * sp, 18);
+      ctx.strokeStyle = sp < 0.30 ? '#ff4757' : '#2ed573'; ctx.lineWidth = 2; ctx.strokeRect(sx, ey, sw, 22);
+      ctx.fillStyle = '#fff'; ctx.fillText(`ESTAMINA ${Math.round(sp * 100)}%`, sx + sw * 0.5, ey + 15);
+
+      ctx.font = '600 12px "Rajdhani", sans-serif'; ctx.fillStyle = 'rgba(203, 213, 225, 0.88)';
+      const sLbl = this._getServeAim().label;
+      const tip = (this.state === 'SERVE' && this.server === 'PLAYER')
+        ? `[WASD] Moverse libre · Saque: ${sLbl} ([1/Q] IZQ · [2] CENTRO · [3/E] DER o A/D al sacar) · [ESPACIO/CLICK] Sacar · [F7] Pixel/HD`
+        : `[WASD] Correr/Apuntar · [ESPACIO/CLICK] Topspin · [C] Cortada/Víbora · [Q] Globo · [S+Golpe atrás] Contrapared · [E] Poder · [F7] Pixel/HD`;
+      ctx.fillText(tip, W * 0.5, H - 8);
+    }
+  }
+
+  window.VirtuaPadelGame = VirtuaPadelGame;
+  window.addEventListener('DOMContentLoaded', () => { window.game = new VirtuaPadelGame(); });
+})();

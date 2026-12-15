@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROSTREMKRAM · Los 9 Fragmentos del Corazón</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #050714; color: #f8fafc; font-family: 'Rajdhani', sans-serif; }
+
+    #bg-layer {
+      position: fixed; inset: 0; z-index: 0;
+      background: radial-gradient(circle at 50% 42%, #1d1448 0%, #070a1c 75%);
+      background-size: cover; background-position: center;
+      transition: transform 0.25s ease-out;
+    }
+    #bg-vignette {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: radial-gradient(circle at 50% 48%, rgba(6,10,26,0.08) 25%, rgba(4,6,18,0.78) 100%);
+    }
+    #star-canvas { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+
+    /* BARRA SUPERIOR */
+    .topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 26px;
+      background: linear-gradient(180deg, rgba(5,7,20,0.88), rgba(5,7,20,0));
+    }
+    .brand-title {
+      font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 20px; letter-spacing: 3px;
+      background: linear-gradient(90deg, #00f3ff, #ff77cc, #ffea00);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .brand-sub { font-size: 12px; color: #94a3b8; letter-spacing: 2px; margin-top: 2px; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      padding: 7px 14px; border-radius: 999px; font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 800;
+      background: rgba(10, 14, 36, 0.85); border: 1.5px solid rgba(0, 243, 255, 0.55); color: #e2e8f0;
+      letter-spacing: 1px;
+    }
+    .btn-ghost {
+      cursor: pointer; transition: 0.2s; color: #00f3ff;
+    }
+    .btn-ghost:hover { background: rgba(0, 243, 255, 0.18); box-shadow: 0 0 18px rgba(0,243,255,0.35); }
+
+    /* CORAZÓN HOLOGRÁFICO DE 9 FRAGMENTOS */
+    #heart-stage {
+      position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%);
+      width: min(620px, 88vw); height: min(460px, 64vh); z-index: 10;
+    }
+    #constellation-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+    .shard {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 68px; height: 78px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: transform 0.22s ease, filter 0.22s ease;
+      animation: floatShard 3.6s ease-in-out infinite;
+    }
+    .shard:hover { transform: translate(-50%, -56%) scale(1.14); z-index: 15; }
+    .shard.selected { transform: translate(-50%, -56%) scale(1.20); z-index: 16; }
+
+    .shard-gem {
+      width: 44px; height: 54px;
+      clip-path: polygon(50% 0%, 96% 32%, 82% 84%, 50% 100%, 18% 84%, 4% 32%);
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 14px;
+      position: relative; transition: 0.25s;
+    }
+    .shard-gem::after {
+      content: ''; position: absolute; inset: 3px;
+      clip-path: polygon(50% 4%, 92% 34%, 78% 82%, 50% 96%, 22% 82%, 8% 34%);
+      border: 1.5px solid rgba(255,255,255,0.55); pointer-events: none;
+    }
+    .shard.locked .shard-gem {
+      background: linear-gradient(155deg, #1e293b, #0f172a);
+      color: #64748b; box-shadow: 0 0 12px rgba(15, 23, 42, 0.8);
+      opacity: 0.72;
+    }
+    .shard.unlocked .shard-gem {
+      background: linear-gradient(155deg, #ffffff 0%, var(--sc) 45%, #0f172a 100%);
+      color: #070514;
+      filter: drop-shadow(0 0 14px var(--sc));
+    }
+    .shard.cleared .shard-gem {
+      background: linear-gradient(155deg, #ffffff 0%, #ffea00 35%, var(--sc) 85%);
+      color: #070514;
+      filter: drop-shadow(0 0 20px var(--sc)) drop-shadow(0 0 8px #ffea00);
+    }
+    .shard-label {
+      margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px;
+      text-align: center; white-space: nowrap; text-shadow: 0 2px 6px #000;
+      color: #cbd5e1; opacity: 0.9;
+    }
+    .shard.locked .shard-label { color: #64748b; }
+    .shard.selected .shard-label { color: #ffea00; }
+
+    @keyframes floatShard {
+      0%, 100% { margin-top: 0px; }
+      50% { margin-top: -7px; }
+    }
+
+    /* PANEL DE MISIÓN INFERIOR */
+    #mission-dock {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+      width: min(760px, 94vw); z-index: 25;
+      background: rgba(8, 11, 30, 0.90);
+      border: 1.5px solid var(--accent, #00f3ff);
+      border-radius: 14px; padding: 16px 22px;
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.78), 0 0 28px rgba(0, 243, 255, 0.16);
+      backdrop-filter: blur(8px);
+    }
+    .m-track { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--accent, #00f3ff); letter-spacing: 2px; }
+    .m-title { font-family: 'Orbitron', sans-serif; font-size: 22px; font-weight: 900; margin: 2px 0; color: #fff; }
+    .m-desc { font-size: 14px; color: #cbd5e1; max-width: 470px; line-height: 1.3; }
+    .m-badge {
+      display: inline-block; margin-top: 6px; padding: 2px 9px; border-radius: 4px;
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+      background: rgba(255,255,255,0.08); color: #ffea00;
+    }
+    #btn-launch {
+      min-width: 195px; padding: 14px 22px; border: none; border-radius: 10px;
+      font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 13px; letter-spacing: 1.5px;
+      cursor: pointer; transition: 0.2s; color: #070514;
+      background: linear-gradient(100deg, var(--accent, #00f3ff), #ffea00);
+      box-shadow: 0 0 24px rgba(0, 243, 255, 0.35);
+    }
+    #btn-launch:hover:not(:disabled) { transform: scale(1.04); filter: brightness(1.1); }
+    #btn-launch:disabled {
+      background: #1e293b; color: #64748b; box-shadow: none; cursor: not-allowed;
+    }
+
+    /* PORTAL / VIDEO INTRO (GOOGLE FLOW READY) */
+    #intro-overlay {
+      position: fixed; inset: 0; z-index: 100; background: #040510;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; transition: opacity 0.6s ease;
+    }
+    #intro-overlay.hidden { opacity: 0; pointer-events: none; }
+    #intro-video {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;
+    }
+    .intro-card { position: relative; z-index: 2; max-width: 640px; }
+    .intro-kicker { font-family: 'Orbitron', sans-serif; font-size: 12px; letter-spacing: 4px; color: #00f3ff; margin-bottom: 10px; }
+    .intro-h1 {
+      font-family: 'Orbitron', sans-serif; font-size: clamp(32px, 6vw, 56px); font-weight: 900; letter-spacing: 4px;
+      background: linear-gradient(90deg, #ffffff, #00f3ff, #ff77cc, #ffea00);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+    }
+    .intro-p { font-size: 17px; color: #cbd5e1; margin-bottom: 28px; line-height: 1.45; }
+    .btn-enter {
+      padding: 15px 38px; border: 2px solid #00f3ff; border-radius: 999px; cursor: pointer;
+      background: linear-gradient(90deg, rgba(0,243,255,0.22), rgba(255,119,204,0.28));
+      color: #fff; font-family: 'Orbitron', sans-serif; font-size: 15px; font-weight: 900; letter-spacing: 2.5px;
+      box-shadow: 0 0 32px rgba(0,243,255,0.42); transition: 0.2s;
+    }
+    .btn-enter:hover { transform: scale(1.06); background: linear-gradient(90deg, #00f3ff, #ff77cc); color: #070514; }
+    #btn-skip-vid {
+      position: fixed; right: 24px; bottom: 24px; z-index: 105; display: none;
+      padding: 10px 18px; border-radius: 8px; border: 1.5px solid #ffea00;
+      background: rgba(8,10,28,0.85); color: #ffea00; font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+
+    /* PANTALLA DE SALTO HIPERESPACIAL */
+    #warp-overlay {
+      position: fixed; inset: 0; z-index: 90; background: #030510;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.35s ease;
+    }
+    #warp-overlay.active { opacity: 1; pointer-events: all; }
+    .warp-title { font-family: 'Orbitron', sans-serif; font-size: 26px; font-weight: 900; color: #ffea00; letter-spacing: 3px; margin-bottom: 10px; }
+    .warp-sub { font-size: 15px; color: #00f3ff; letter-spacing: 2px; }
+    .warp-bar { width: 320px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 99px; margin-top: 18px; overflow: hidden; }
+    .warp-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #00f3ff, #ff77cc, #ffea00); transition: width 1.15s cubic-bezier(.22,.9,.3,1); }
+  </style>
+</head>
+<body>
+  <div id="bg-layer"></div>
+  <div id="bg-vignette"></div>
+  <canvas id="star-canvas"></canvas>
+
+  <header class="topbar">
+    <div>
+      <div class="brand-title">ROSTREMKRAM</div>
+      <div class="brand-sub">ÁLBUM INTERACTIVO · LOS 9 FRAGMENTOS DEL CORAZÓN</div>
+    </div>
+    <div class="top-actions">
+      <div class="pill" id="frag-counter">💎 0 / 9 FRAGMENTOS</div>
+      <button class="pill btn-ghost" id="btn-replay-intro">▶ INTRO</button>
+      <button class="pill btn-ghost" id="btn-dev-unlock" title="Alternar vista de todos los fragmentos">🔓 DEV</button>
+    </div>
+  </header>
+
+  <main id="heart-stage">
+    <svg id="constellation-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+  </main>
+
+  <section id="mission-dock">
+    <div>
+      <div class="m-track" id="m-track">TRACK 01 · CAPÍTULO 1</div>
+      <div class="m-title" id="m-title">MIAMI DESPEDIDA</div>
+      <div class="m-desc" id="m-desc"></div>
+      <div class="m-badge" id="m-badge"></div>
+    </div>
+    <button id="btn-launch">INICIAR SALTO ▶</button>
+  </section>
+
+  <div id="intro-overlay">
+    <video id="intro-video" playsinline></video>
+    <div class="intro-card" id="intro-card">
+      <div class="intro-kicker">POKÉFRIENDS PRESENTA</div>
+      <h1 class="intro-h1">ROSTREMKRAM</h1>
+      <p class="intro-p">El corazón cósmico se partió en <b>9 fragmentos</b> repartidos por la galaxia. Cada canción es un mundo, un género y un duelo distinto. Abordá la nave y recuperalos todos.</p>
+      <button class="btn-enter" id="btn-enter-ship">ABORDAR LA NAVE ▶</button>
+    </div>
+    <button id="btn-skip-vid">SALTAR INTRO ⏭</button>
+  </div>
+
+  <div id="warp-overlay">
+    <div class="warp-title" id="warp-title">INICIANDO SALTO...</div>
+    <div class="warp-sub" id="warp-sub">DESTINO: MIAMI DESPEDIDA</div>
+    <div class="warp-bar"><div class="warp-fill" id="warp-fill"></div></div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'rostremkram_album_progress_v1';
+
+      // Mapa oficial de las 9 canciones / 9 juegos del álbum
+      const CHAPTERS = [
+        { id: 1, title: 'Miami Despedida',      genre: 'Pádel Arcade 3D vs Tongas',       color: '#ff77cc', x: 37, y: 20, url: 'index.html',                 desc: 'Primer fragmento en el estadio abierto de Miami. Enfrentá a Tongas en un duelo de pádel con poderes, cristal reglamentario y clímax al atardecer.' },
+        { id: 2, title: 'Rutas Concretadas',    genre: 'Survivor · Hordas Galácticas',    color: '#00f3ff', x: 63, y: 20, url: 'rutas/index.html',           desc: 'Segundo fragmento. Sobreviví a las oleadas con el equipo completo de los Pokéfriends y defendé la ruta de la Rostremkram.' },
+        { id: 3, title: 'Dancing in the Light', genre: 'Próximo Capítulo · Ritmo / Luz',  color: '#ffea00', x: 21, y: 36, url: null,                         desc: 'Tercer fragmento del corazón. Atrapado en una nebulosa de luz pura.' },
+        { id: 4, title: 'Despertar sin mí',     genre: 'Próximo Capítulo · Aventura',     color: '#c084fc', x: 50, y: 33, url: null,                         desc: 'Cuarto fragmento del corazón. Un eco solitario en el núcleo de la galaxia.' },
+        { id: 5, title: 'El Fin Será',          genre: 'Fighting estilo KOF vs Serafín',  color: '#ff3838', x: 79, y: 36, url: null,                         desc: 'Quinto fragmento. Combate 1v1 puro al estilo King of Fighters frente a Serafín.' },
+        { id: 6, title: 'Constelación Teatral', genre: 'Próximo Capítulo · Escenario',    color: '#38bdf8', x: 29, y: 57, url: null,                         desc: 'Sexto fragmento. Un teatro flotante donde las estrellas mueven los hilos.' },
+        { id: 7, title: 'Camaleón sin color',   genre: 'Próximo Capítulo · Sigilo/Color', color: '#2ed573', x: 71, y: 57, url: null,                         desc: 'Séptimo fragmento. Un mundo monocromo que recupera color con cada jugada.' },
+        { id: 8, title: 'Ritual en llamas',     genre: 'Próximo Capítulo · Acción',       color: '#fb923c', x: 50, y: 61, url: null,                         desc: 'Octavo fragmento. El fuego sagrado que antecede al desenlace.' },
+        { id: 9, title: 'Help me',              genre: 'Capítulo Final · El Corazón',     color: '#f43f5e', x: 50, y: 84, url: null,                         desc: 'Noveno y último fragmento. Reuní el corazón completo de la Rostremkram.' }
+      ];
+
+      const LINKS = [[1,3],[1,4],[4,2],[2,5],[3,6],[6,9],[5,7],[7,9],[4,8],[8,9],[6,8],[7,8]];
+
+      let devUnlockAll = false;
+      let selectedId = 1;
+
+      function getProgress() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (_) {}
+        return { cleared: [], unlocked: [1] };
+      }
+
+      // Auto-carga del fondo del puente de mando (.webp / .jpg / .png)
+      (function loadBridgeBg() {
+        const exts = ['webp', 'jpg', 'png', 'jpeg'];
+        const el = document.getElementById('bg-layer');
+        let i = 0;
+        const next = () => {
+          if (i >= exts.length) return;
+          const im = new Image();
+          im.onload = () => { el.style.backgroundImage = `url('${im.src}')`; };
+          im.onerror = () => { i++; next(); };
+          im.src = `assets/bg/rostremkram_bridge.${exts[i]}`;
+        };
+        next();
+      })();
+
+      // Paralaje suave del puente con el mouse
+      window.addEventListener('mousemove', (e) => {
+        const nx = (e.clientX / window.innerWidth - 0.5) * -14;
+        const ny = (e.clientY / window.innerHeight - 0.5) * -9;
+        document.getElementById('bg-layer').style.transform = `scale(1.04) translate(${nx}px, ${ny}px)`;
+      });
+
+      // Partículas espaciales sutiles flotando sobre la mesa holográfica
+      const sc = document.getElementById('star-canvas'), sctx = sc.getContext('2d');
+      let parts = [];
+      function resizeStars() {
+        sc.width = window.innerWidth; sc.height = window.innerHeight;
+        parts = Array.from({ length: 55 }, () => ({
+          x: Math.random() * sc.width, y: Math.random() * sc.height,
+          r: 0.8 + Math.random() * 1.8, vy: -0.18 - Math.random() * 0.45,
+          col: ['#00f3ff', '#ff77cc', '#ffea00', '#ffffff'][Math.floor(Math.random() * 4)],
+          ph: Math.random() * 6.28
+        }));
+      }
+      window.addEventListener('resize', resizeStars);
+      resizeStars();
+      (function animStars() {
+        sctx.clearRect(0, 0, sc.width, sc.height);
+        const t = performance.now() * 0.002;
+        for (const p of parts) {
+          p.y += p.vy;
+          if (p.y < -10) { p.y = sc.height + 10; p.x = Math.random() * sc.width; }
+          sctx.globalAlpha = 0.25 + 0.45 * Math.abs(Math.sin(t + p.ph));
+          sctx.fillStyle = p.col;
+          sctx.beginPath(); sctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); sctx.fill();
+        }
+        requestAnimationFrame(animStars);
+      })();
+
+      function renderHeart() {
+        const prog = getProgress();
+        const stage = document.getElementById('heart-stage');
+        const svg = document.getElementById('constellation-svg');
+        stage.querySelectorAll('.shard').forEach(n => n.remove());
+
+        const isUnlocked = (id) => devUnlockAll || prog.unlocked.includes(id);
+        const isCleared  = (id) => prog.cleared.includes(id);
+
+        document.getElementById('frag-counter').textContent = `💎 ${prog.cleared.length} / 9 FRAGMENTOS`;
+
+        // Líneas de constelación en forma de corazón
+        svg.innerHTML = LINKS.map(([aId, bId]) => {
+          const a = CHAPTERS[aId - 1], b = CHAPTERS[bId - 1];
+          const lit = isUnlocked(aId) && isUnlocked(bId);
+          return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"
+            stroke="${lit ? '#00f3ff' : 'rgba(148,163,184,0.22)'}"
+            stroke-width="${lit ? '0.45' : '0.25'}"
+            stroke-dasharray="${lit ? '' : '1.4 1.4'}" />`;
+        }).join('');
+
+        CHAPTERS.forEach((ch, idx) => {
+          const div = document.createElement('div');
+          const status = isCleared(ch.id) ? 'cleared' : (isUnlocked(ch.id) ? 'unlocked' : 'locked');
+          div.className = `shard ${status}` + (selectedId === ch.id ? ' selected' : '');
+          div.style.left = ch.x + '%';
+          div.style.top = ch.y + '%';
+          div.style.animationDelay = (idx * 0.28) + 's';
+          div.style.setProperty('--sc', ch.color);
+          div.innerHTML = `
+            <div class="shard-gem">${isCleared(ch.id) ? '★' : ch.id}</div>
+            <div class="shard-label">${ch.title}</div>`;
+          div.addEventListener('click', () => { selectedId = ch.id; renderHeart(); });
+          stage.appendChild(div);
+        });
+
+        renderMissionDock(prog);
+      }
+
+      function renderMissionDock(prog) {
+        const ch = CHAPTERS[selectedId - 1];
+        const unlocked = devUnlockAll || prog.unlocked.includes(ch.id);
+        const cleared = prog.cleared.includes(ch.id);
+        const dock = document.getElementById('mission-dock');
+        dock.style.setProperty('--accent', ch.color);
+
+        document.getElementById('m-track').textContent = `TRACK 0${ch.id} · ${ch.genre.toUpperCase()}`;
+        document.getElementById('m-title').textContent = ch.title.toUpperCase();
+        document.getElementById('m-desc').textContent = ch.desc;
+        document.getElementById('m-badge').textContent = cleared
+          ? '★ FRAGMENTO RECUPERADO · PODÉS REJUGAR'
+          : (unlocked ? (ch.url ? '⚡ LISTO PARA SALTO HIPERESPACIAL' : '🛠️ EN CONSTRUCCIÓN EN LA NAVE') : '🔒 COMPLETÁ EL CAPÍTULO ANTERIOR PARA DESBLOQUEAR');
+
+        const btn = document.getElementById('btn-launch');
+        if (!unlocked) {
+          btn.disabled = true; btn.textContent = '🔒 BLOQUEADO';
+        } else if (!ch.url) {
+          btn.disabled = true; btn.textContent = '🛠️ PRÓXIMAMENTE';
+        } else {
+          btn.disabled = false; btn.textContent = cleared ? 'REJUGAR CAPÍTULO ▶' : 'INICIAR SALTO ▶';
+        }
+      }
+
+      document.getElementById('btn-launch').addEventListener('click', () => {
+        const ch = CHAPTERS[selectedId - 1];
+        if (!ch || !ch.url) return;
+        const warp = document.getElementById('warp-overlay');
+        document.getElementById('warp-title').textContent = `VIAJANDO AL TRACK 0${ch.id}...`;
+        document.getElementById('warp-sub').textContent = ch.title.toUpperCase();
+        warp.classList.add('active');
+        setTimeout(() => { document.getElementById('warp-fill').style.width = '100%'; }, 40);
+        setTimeout(() => { window.location.href = ch.url; }, 1250);
+      });
+
+      document.getElementById('btn-dev-unlock').addEventListener('click', (e) => {
+        devUnlockAll = !devUnlockAll;
+        e.target.textContent = devUnlockAll ? '🔓 DEV: TODOS ON' : '🔓 DEV';
+        renderHeart();
+      });
+
+      // Sistema de Intro (reproduce assets/video/intro_flow.mp4 si existe; si no, entra directo a la nave)
+      const introOverlay = document.getElementById('intro-overlay');
+      const introCard = document.getElementById('intro-card');
+      const introVid = document.getElementById('intro-video');
+      const skipBtn = document.getElementById('btn-skip-vid');
+
+      function closeIntro() {
+        introVid.pause(); introVid.style.display = 'none'; skipBtn.style.display = 'none';
+        introOverlay.classList.add('hidden');
+      }
+
+      function tryPlayFlowIntro() {
+        introVid.src = 'assets/video/intro_flow.mp4';
+        introVid.oncanplay = () => {
+          introCard.style.display = 'none';
+          introVid.style.display = 'block';
+          skipBtn.style.display = 'block';
+          introVid.play().catch(closeIntro);
+        };
+        introVid.onended = closeIntro;
+        introVid.onerror = closeIntro;
+      }
+
+      document.getElementById('btn-enter-ship').addEventListener('click', tryPlayFlowIntro);
+      skipBtn.addEventListener('click', closeIntro);
+      document.getElementById('btn-replay-intro').addEventListener('click', () => {
+        introCard.style.display = 'block';
+        introOverlay.classList.remove('hidden');
+      });
+
+      renderHeart();
+    })();
+  </script>
+</body>
+</html>

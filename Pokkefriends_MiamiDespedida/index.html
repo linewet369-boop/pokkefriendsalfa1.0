@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pokkefriends: Miami Despedida — Virtua Pádel Anime 3D</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+    <button id="btn-mute" title="Silenciar / Activar Audio (M)">🔊</button>
+
+    <!-- CUT-IN ANIME AL TIRAR PODER / OVERDRIVE -->
+    <div id="cutin-layer" class="cutin-layer hidden">
+      <div class="cutin-bar">
+        <canvas id="cutin-canvas" width="220" height="160"></canvas>
+        <div class="cutin-texts">
+          <div id="cutin-sub" class="cutin-sub">OVERDRIVE</div>
+          <div id="cutin-title" class="cutin-title">POKKEMIRADA!!</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. SELECCIÓN DE PERSONAJE -->
+    <div id="screen-select" class="overlay">
+      <div class="select-wrap">
+        <div class="badge-top">CAPÍTULO 01 · MIAMI DESPEDIDA · MOTOR 3D</div>
+        <h1 class="main-title">VIRTUA PÁDEL CÓSMICO</h1>
+        <p class="subtitle">ELEGÍ TU POKKEFRIEND · LA ROSTREMKRAN ESTÁ DESCENDIENDO SOBRE EL ESTADIO</p>
+        <div id="roster-grid" class="roster-grid"></div>
+        <p class="hint-bottom">Perspectiva 3D detrás del jugador · Rebotes reales en cristal · Duelo 1v1 contra Tongas</p>
+      </div>
+    </div>
+
+    <!-- 2. DIÁLOGO CON RETRATO ANIME -->
+    <div id="dialogue-box" class="dialogue-box hidden">
+      <canvas id="dlg-portrait" width="112" height="112"></canvas>
+      <div class="dlg-body">
+        <div id="dlg-speaker" class="dlg-speaker">TONGAS</div>
+        <div id="dlg-text" class="dlg-text"></div>
+        <div class="dlg-next">[ESPACIO / CLIC] CONTINUAR ▶</div>
+      </div>
+    </div>
+
+    <!-- 3. TUTORIAL -->
+    <div id="tutorial-overlay" class="overlay hidden">
+      <div class="tut-card">
+        <h2 class="tut-title">DOMINÁ LA CANCHA 3D</h2>
+        <div class="tut-grid">
+          <div class="tut-item">
+            <span class="key">WASD / FLECHAS</span>
+            <p>Corré en <b>8 direcciones</b> hacia la retícula del piso. Apuntá con <b>A/D</b> a las esquinas, <b>W</b> al fondo o <b>S</b> para dejada/contrapared.</p>
+          </div>
+          <div class="tut-item">
+            <span class="key">ESPACIO / CLIC IZQ</span>
+            <p><b>Drive / Revés Topspin.</b> Mantené para cargar potencia, o combiná con <b>S atrás</b> para tirar <b>Contrapared</b>.</p>
+          </div>
+          <div class="tut-item">
+            <span class="key">C (CORTADA) · Q (GLOBO) · SHIFT</span>
+            <p><b>C</b> tira cortada/víbora, <b>Q</b> globito alto sobre Tongas y <b>Shift</b> activa la maniobra especial (plancha/barrida/bloqueo/blink).</p>
+          </div>
+          <div class="tut-item">
+            <span class="key">E / CLIC DER</span>
+            <p><b>Poder Único</b> (50% Energía) o <b>OVERDRIVE ANIME</b> al 100% que revienta la Guardia de Tongas.</p>
+          </div>
+        </div>
+        <div class="tut-rule">
+          🧱 <b>PÁDEL 3D:</b> Las paredes de cristal <b>REBOTAN</b> la pelota tras el primer pique. ¡Aprovechá el cristal para salvarla o clavale un <b>¡POR TRES!</b> imparable!
+        </div>
+        <button id="btn-start-match" class="cta-btn">▶ ¡EMPEZAR PARTIDO!</button>
+      </div>
+    </div>
+
+    <!-- 4. FIN DE PARTIDO -->
+    <div id="end-overlay" class="overlay hidden">
+      <div class="end-card">
+        <div id="end-badge" class="badge-top">MIAMI DESPEDIDA · RESULTADO</div>
+        <h2 id="end-title" class="end-title">¡VICTORIA!</h2>
+        <div id="end-score" class="end-score">5 - 3</div>
+        <p id="end-quote" class="end-quote"></p>
+        <div id="end-stats" class="end-stats"></div>
+        <div class="end-actions">
+          <button id="btn-rematch" class="cta-btn">🔥 REVANCHA YA [R]</button>
+          <button id="btn-change-char" class="sec-btn">🎸 CAMBIAR POKKEFRIEND</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. Datos y audio base -->
+  <script src="js/roster.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/music_engine.js"></script>
+
+  <!-- 2. Motor 3D + Estadio + Rig 3D->Pixel v15 -->
+  <script src="js/renderer3d.js"></script>
+  <script src="js/stage_hd.js"></script>
+  <script src="js/rig3d_core.js"></script>
+  <script src="js/pixel_raster.js"></script>
+  <script src="js/sprites2d.js"></script>
+
+  <!-- 3. Lógica principal del partido -->
+  <script src="js/game.js"></script>
+
+  <!-- 4. Capas que enganchan sobre VirtuaPadelGame (cargan DESPUÉS de game.js) -->
+  <script src="js/powers_v2.js"></script>
+  <script src="js/gameplay_feel.js"></script>
+  <script src="js/audio_padel.js"></script>
+  <script src="js/dev_panel.js"></script>
+</body>
+</html>

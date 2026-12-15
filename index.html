@@ -1,0 +1,1289 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>El Juego de Pokkefriends - Aventura en Pokkelandia</title>
+  <link rel="stylesheet" href="css/style.css?v=9.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Rajdhani:wght@500;700;900&display=swap" rel="stylesheet">
+  <script>
+    window.__pokkeErrors = [];
+    window.addEventListener('error', function(e) {
+      if (e.target && e.target !== window && e.target.tagName) return; // Ignorar recursos secundarios
+      window.__pokkeErrors.push(e);
+      var box = document.getElementById('debug-error-box');
+      var msg = document.getElementById('debug-error-msg');
+      if (box && msg) {
+        var txt = (e.message || e);
+        if (txt === 'Script error.') {
+          txt += ' (Detalle protegido por el navegador en file:///. Por favor abre la consola F12 para ver el origen o recarga con Ctrl+F5)';
+        }
+        box.style.display = 'block';
+        msg.textContent = txt + ' (en ' + (e.filename ? e.filename.split('/').pop() : 'script') + ' línea ' + e.lineno + ':' + e.colno + ')\n' + (e.error ? (e.error.stack || e.error.message) : '');
+      }
+    });
+  </script>
+</head>
+<body>
+  <!-- Botón Global de Silencio / Audio (Accesible siempre en pantalla y con tecla M) -->
+  <button id="global-mute-btn" class="global-mute-pill" title="Silenciar / Activar Audio (Tecla M)" onclick="if(window.pokkeToggleGlobalMute)window.pokkeToggleGlobalMute();">🔊</button>
+
+  <!-- Banner de diagnóstico de errores -->
+  <div id="debug-error-box" style="display:none; position:fixed; top:10px; left:10px; right:10px; background:#c0392b; color:#fff; padding:15px 20px; z-index:99999999; border-radius:8px; font-family:sans-serif; font-size:14px; box-shadow:0 6px 20px rgba(0,0,0,0.7);">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>⚠️ Error de JavaScript detectado:</strong>
+      <button onclick="document.getElementById('debug-error-box').style.display='none';" style="background:rgba(0,0,0,0.4); border:none; color:#fff; font-size:16px; cursor:pointer; border-radius:4px; padding:2px 8px;">✕ Cerrar</button>
+    </div>
+    <div id="debug-error-msg" style="margin-top:6px; font-family:monospace; font-size:12px; background:rgba(0,0,0,0.3); padding:8px; border-radius:4px; max-height:120px; overflow-y:auto;"></div>
+  </div>
+  <!-- Contenedor del Canvas de Juego -->
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Viñeta de impacto al recibir daño -->
+    <div id="hurt-vignette" class="hurt-vignette hidden"></div>
+
+    <!-- Banner de Alerta de Jefe -->
+    <div id="boss-alert-banner" class="hidden">⚠️ ¡ALERTA DE DESAFÍO EN EL ESCENARIO! ⚠️</div>
+
+    <!-- Barra de Vida del Jefe (Zona Inferior Despejada · Sin Tapar la Cabeza ni Carteles) -->
+    <div id="boss-bar-container" class="hidden">
+      <div id="boss-name-text">COMANDANTE VETO: PREFECTO DEL SILENCIO</div>
+      <div id="boss-hp-track">
+        <div id="boss-hp-fill"></div>
+        <div id="boss-phase-ticks" class="boss-phase-ticks hidden"></div>
+      </div>
+    </div>
+
+    <!-- HUD SUPERIOR / INFERIOR (ARQUITECTURA MODULAR SIN SOLAPAMIENTOS · ESTÉTICA ARCADE/ANIME) -->
+    <div id="hud" class="hidden">
+      <!-- Fila 1: Barra superior de Nivel, XP, Tiempo, Fragmentos y Fans -->
+      <div class="hud-top-bar">
+        <div id="level-badge">NVL 1</div>
+        <div class="xp-bar-container" title="Sentimiento / Experiencia recogida">
+          <div id="xp-bar-fill"></div>
+        </div>
+        <div id="game-timer" title="Duración del recital: 10:00 (Jefe Final al minuto 10)">00:00</div>
+        <div id="heart-fragments-display" title="Fragmentos del Corazón de Pokke reunificados para el disco Rostremkran">
+          💖 <span id="heart-fragments-counter">0</span>/9 <small style="font-size:11px;">CORAZÓN</small>
+        </div>
+        <div id="evolution-stage-badge" class="evolution-badge" title="Fase de Evolución Pokémon del Integrante">
+          ⭐ FASE BÁSICA
+        </div>
+        <div id="kills-display" title="Personas de Pokkelandia encantadas y despertadas">
+          ✨ <span id="kills-counter">0</span> <small style="font-size:11px;">FANS</small>
+        </div>
+      </div>
+
+      <!-- Fila 2: Placa Táctica del Héroe (Izquierda, con retrato anime oficial y racha separada) -->
+      <div class="hud-upper-band">
+        <div id="hud-left-stack" class="hud-left-stack">
+          <div class="hp-container gba-hero-card" id="hp-container">
+            <div class="hud-gba-crest" title="Integrante Activo">
+              <img id="hud-hero-portrait" class="hud-hero-portrait" src="assets/portraits/portrait_poke_clean.png?v=9.1" alt="Héroe">
+              <span class="hud-gba-gem" id="hud-gba-gem">♥</span>
+            </div>
+            <div class="hud-hero-meta">
+              <div class="hp-label-row">
+                <span class="hp-tag" id="hud-char-name">POKE · HADA</span>
+                <span id="hp-text">150 / 150</span>
+              </div>
+              <div class="hp-bar-track">
+                <div id="hp-damage-lag"></div>
+                <div id="hp-bar-fill"></div>
+                <div class="hp-gba-ticks"></div>
+              </div>
+              <div class="hud-mini-stats-row">
+                <span class="hud-stat-pill" id="hud-stat-arm" title="Armadura / Mitigación">🛡️ 0</span>
+                <span class="hud-stat-pill" id="hud-stat-crit" title="Probabilidad de Crítico">💥 5%</span>
+                <span class="hud-stat-pill" id="hud-stat-spd" title="Velocidad de Movimiento">⚡ 215</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="streak-counter" class="streak-badge hidden" title="Racha de Bajas">🔥 RACHA 0 · ×1.0</div>
+          <div id="hud-ruben-buff-pill" class="streak-badge ruben-buff-pill hidden" title="Efecto activo de Rubén de La Zona">🍻 RUBÉN: ---</div>
+        </div>
+      </div>
+
+      <!-- Fila 3 Inferior: Módulos de Habilidad ([ESPACIO] / [SHIFT]) + Inventario sin solapamientos -->
+      <div class="hud-bottom-dock" id="hud-bottom-dock">
+        <div class="hud-action-dock" id="hud-action-dock">
+          <!-- Barra de Habilidad Definitiva (Ultimate [ESPACIO]) -->
+          <div id="ultimate-container" class="gba-sub-bar">
+            <div class="ult-header-row">
+              <span id="ult-label" class="ult-label">⚡ ULTIMATE [ESPACIO]</span>
+              <span id="ultimate-prompt">0%</span>
+            </div>
+            <div class="ult-bar-track">
+              <div id="ultimate-bar-fill"></div>
+            </div>
+          </div>
+
+          <!-- Indicador de Dash Táctico (Shift) -->
+          <div id="dash-indicator-container" class="dash-indicator-container gba-sub-bar">
+            <div class="dash-label">
+              <span>💨 DASH [SHIFT]</span>
+              <span id="dash-status-text">LISTO</span>
+            </div>
+            <div class="dash-bar-track">
+              <div id="dash-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventario de Armas y Pasivas (Inferior) -->
+        <div class="inventory-container">
+          <div class="inventory-section">
+            <span class="inventory-title">INSTRUMENTOS</span>
+            <div id="weapons-slots" class="slots-row"></div>
+          </div>
+          <div class="inventory-section">
+            <span class="inventory-title">ACCESORIOS</span>
+            <div id="passives-slots" class="slots-row"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 0. PANTALLA INTRO / TÍTULO PRINCIPAL (ROSTREMKRAM) -->
+    <div id="title-screen" class="overlay-modal title-screen-active">
+      <div class="title-hero-backdrop"></div>
+
+      <!-- CAPA 1: SPLASH SCREEN CON CORAZÓN DE CRISTAL (UNIVERSO NEGRO ESTRELLADO COMPLETO) -->
+      <div id="title-splash-layer" class="title-splash-layer" onclick="if(window.pokkeDismissSplash)window.pokkeDismissSplash();">
+        <div class="splash-cosmos-starfield"></div>
+        <div class="splash-crystal-container">
+          <img src="assets/sprites/title_crystal.jpg" alt="Cristal Pokkefriends" class="splash-crystal-img" id="splash-crystal-img">
+        </div>
+        <div class="splash-prompt-box">
+          <div class="splash-prompt-sub">TOCA LA PANTALLA O PRESIONA CUALQUIER TECLA</div>
+        </div>
+      </div>
+
+      <!-- CAPA 2: MENÚ PRINCIPAL EVOLUCIONADO (ESTACIÓN ESTELAR ROSTREMKRAM) -->
+      <div id="title-content-card" class="title-content-card hidden-splash">
+        <div class="title-top-crest">
+          <span class="title-band-tag">★ POKKEFRIENDS · NIVEL 2 · RUTA CONCRETADA ★</span>
+        </div>
+
+        <h1 class="title-main-logo">ROSTREMKRAM</h1>
+        <div class="title-sub-brand">SUPERVIVENCIA EN VIVO</div>
+        <div class="title-lore-tagline">UNA SOLA OPORTUNIDAD · SI CAÉS VOLVÉS A EMPEZAR</div>
+
+        <!-- Franja visual de la banda en escena -->
+        <div class="title-band-strip" aria-hidden="true">
+          <span class="tbs-dot" style="--c:#ff2a85">POKE</span>
+          <span class="tbs-sep">•</span>
+          <span class="tbs-dot" style="--c:#cd6133">CÉSAR</span>
+          <span class="tbs-sep">•</span>
+          <span class="tbs-dot" style="--c:#9b5de5">FRAN</span>
+          <span class="tbs-sep">•</span>
+          <span class="tbs-dot" style="--c:#2ed573">RANDY</span>
+          <span class="tbs-sep">•</span>
+          <span class="tbs-dot" style="--c:#00d2d3">BROOK</span>
+        </div>
+
+        <!-- Menú Principal: Acción Heroica + Botones Secundarios Tácticos -->
+        <div class="title-menu-nav">
+          <button id="btn-title-play" class="title-btn title-btn-play" onclick="if(window.pokkePlayClicked){window.pokkePlayClicked();}else if(window.pokkeGoToWorlds){window.pokkeGoToWorlds(false);}else{document.getElementById('title-screen').classList.add('hidden');document.getElementById('worlds-screen').classList.remove('hidden');}">
+            <span class="btn-glow-icon">▶</span>
+            <span class="btn-label-stack">
+              <span class="btn-label-primary">JUGAR</span>
+              <span class="btn-label-sub">MAPA ESTELAR · 9 PLANETAS CORAZÓN</span>
+            </span>
+          </button>
+
+          <div class="title-menu-subgrid" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+
+            <button id="btn-title-options" class="title-btn title-btn-options" onclick="if(window.pokkeOpenOptions){window.pokkeOpenOptions();}else{document.getElementById('options-modal').classList.remove('hidden');}">
+              <span class="btn-glow-icon">⚙️</span>
+              <span class="btn-label-primary">OPCIONES</span>
+            </button>
+
+            <button id="btn-title-exit" class="title-btn title-btn-exit" onclick="if(window.pokkeOpenExit){window.pokkeOpenExit();}else{document.getElementById('exit-modal').classList.remove('hidden');}">
+              <span class="btn-glow-icon">🚪</span>
+              <span class="btn-label-primary">SALIR</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dock secundario oculto: modo directo sin enciclopedia, álbum ni tienda de monedas -->
+        <div class="title-secondary-row" style="display:none;" aria-hidden="true">
+          <button id="btn-title-tutorial" class="title-pill-btn" onclick="if(window.pokkeOpenTutorial)window.pokkeOpenTutorial(false);">📖 GUÍA</button>
+          <button id="btn-title-catalog" class="title-pill-btn" onclick="window.pokkeOpenCatalog();">🎒 ENCICLOPEDIA</button>
+          <button id="btn-title-album" class="title-pill-btn" onclick="window.pokkeOpenAlbum();">🃏 ÁLBUM (<span id="title-cards-count">0</span>/38)</button>
+          <button id="btn-title-talents" class="title-pill-btn title-pill-fame" onclick="window.pokkeOpenTalents();">⭐ ESTUDIO (<span id="title-fame-display">0</span> FAMA)</button>
+        </div>
+
+        <!-- Ecualizador Decorativo Animado -->
+        <div class="title-eq-bars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANTALLA SELECTORA DE LOS 9 PLANETAS CORAZÓN (ARQUITECTURA DE CAMPAÑA) -->
+    <div id="worlds-screen" class="overlay-modal hidden">
+      <div class="worlds-header">
+        <button id="btn-back-worlds-to-title" class="btn-back-nav" onclick="if(window.pokkeGame&&window.pokkeGame.audio){window.pokkeGame.audio.playMenuMusic();}document.getElementById('worlds-screen').classList.add('hidden');document.getElementById('title-screen').classList.remove('hidden');">⬅️ MENÚ</button>
+        <div class="title-container" style="margin-bottom:0;">
+          <h1 class="game-logo" style="font-size:clamp(22px, 3vw, 34px); letter-spacing:2px;">LOS 9 PLANETAS CORAZÓN</h1>
+          <div class="tagline" style="font-size:11px; margin-top:2px;">ELEGÍ TU DESTINO CON LA NAVE ROSTREMKRAN · NIVEL 1 PÁDEL 3D & NIVEL 2 SURVIVOR</div>
+          <div id="worlds-dev-badge" class="test-mode-badge hidden">🧪 MODO DEV ACTIVO</div>
+        </div>
+        <div class="char-select-header-spacer"></div>
+      </div>
+
+      <div class="hearts-constellation-grid" id="hearts-grid">
+        <button id="heart-node-1" class="heart-world-card unlocked-world" data-world="1" onclick="if(window.pokkeStartLevel1)window.pokkeStartLevel1();">
+          <div class="heart-world-top">
+            <span class="heart-orb orb-1">♥</span>
+            <span class="heart-num-badge">CORAZÓN #1</span>
+          </div>
+          <div class="heart-world-title">MIAMI DESPEDIDA · PÁDEL 3D</div>
+          <div class="heart-world-sub">Nivel 1 · 5 Pokkefriends vs Tongas · Copa 3D</div>
+          <div class="heart-world-status status-play" id="world1-status-label">▶ JUGAR NIVEL 1</div>
+        </button>
+
+        <button id="heart-node-2" class="heart-world-card locked-world world-survivor" data-world="2" disabled onclick="if(window.pokkeStartWorld2)window.pokkeStartWorld2();">
+          <div class="heart-world-top">
+            <span class="heart-orb orb-locked" id="world2-orb">♥</span>
+            <span class="heart-num-badge">CORAZÓN #2</span>
+          </div>
+          <div class="heart-world-title">RUTA CONCRETADA</div>
+          <div class="heart-world-sub">Nivel 2 · Supervivencia GBA · Coloso</div>
+          <div class="heart-world-status status-locked" id="world2-status-label">🔒 GANA NIVEL 1 PARA DESBLOQUEAR</div>
+        </button>
+
+        <button id="heart-node-3" class="heart-world-card locked-world" data-world="3" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #3</span></div>
+          <div class="heart-world-title">SOL PERDIDO</div>
+          <div class="heart-world-sub">La Ruta del Cometa Rojo</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+
+        <button id="heart-node-4" class="heart-world-card locked-world" data-world="4" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #4</span></div>
+          <div class="heart-world-title">DANCING IN THE LIGHT</div>
+          <div class="heart-world-sub">Bruma sobre La Rosita</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+
+        <button id="heart-node-5" class="heart-world-card locked-world" data-world="5" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #5</span></div>
+          <div class="heart-world-title">DESPERTAR SIN MÍ</div>
+          <div class="heart-world-sub">El Bosque de Sombras</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+
+        <button id="heart-node-6" class="heart-world-card locked-world" data-world="6" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #6</span></div>
+          <div class="heart-world-title">EL FIN SERÁ</div>
+          <div class="heart-world-sub">Portal del Amanecer</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+
+        <button id="heart-node-7" class="heart-world-card locked-world" data-world="7" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #7</span></div>
+          <div class="heart-world-title">CONSTELACIÓN TEATRAL</div>
+          <div class="heart-world-sub">La Gran Plaza Lotus</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+
+        <button id="heart-node-8" class="heart-world-card locked-world" data-world="8" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #8</span></div>
+          <div class="heart-world-title">CAMALEÓN SIN COLOR</div>
+          <div class="heart-world-sub">El Vacío Cuántico</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+
+        <button id="heart-node-9" class="heart-world-card locked-world" data-world="9" disabled>
+          <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">CORAZÓN #9</span></div>
+          <div class="heart-world-title">RITUAL EN LLAMAS</div>
+          <div class="heart-world-sub">Despedida Rostremkran</div>
+          <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
+        </button>
+      </div>
+
+      <div class="worlds-footer-note">
+        <span>🚀 <strong>Corazón #1</strong>: Prototipo Tenis Cósmico (5 Pokkefriends vs 1 Jefe Difícil) · <strong>Corazón #2</strong>: Survivor Nivel 2 (Ruta Concretada)</span>
+      </div>
+    </div>
+
+    <!-- PANTALLA DE SELECCIÓN DE PERSONAJE (NIVEL 2: SURVIVOR RUTA CONCRETADA) -->
+    <div id="start-screen" class="overlay-modal hidden">
+      <div class="char-select-header">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-back-to-worlds" class="btn-back-nav" onclick="if(window.pokkeGoToWorlds){window.pokkeGoToWorlds(false);}">🪐 PLANETAS</button>
+          <button id="btn-back-to-title" class="btn-back-nav" onclick="if(window.pokkeGame&&window.pokkeGame.audio){window.pokkeGame.audio.playMenuMusic();}document.getElementById('start-screen').classList.add('hidden');document.getElementById('title-screen').classList.remove('hidden');">⬅️ MENÚ</button>
+        </div>
+        <div class="title-container" style="margin-bottom:0;">
+          <h1 class="game-logo" style="font-size:clamp(22px, 3vw, 32px); letter-spacing:2px;">NIVEL 2 · ELIGE TU PROTAGONISTA</h1>
+          <div class="tagline" style="font-size:11px; margin-top:2px;">MOVÉ EL CURSOR O USÁ [← / →] + [ENTER] PARA ESCUCHAR SU FRECUENCIA</div>
+          <div id="test-mode-indicator" class="test-mode-badge hidden">🧪 MODO PRUEBA / DEV ACTIVO (PANEL & CHEATS DISPONIBLES)</div>
+        </div>
+        <div class="char-select-header-spacer"></div>
+      </div>
+
+      <!-- GRAN SELECCIÓN PROTAGÓNICA DE 5 PANELES -->
+      <div class="characters-grid hero-giant-grid" id="char-giant-grid">
+        <!-- 1. POKE (HADA / ROSA) -->
+        <div class="char-card card-poke hero-panel" data-character="poke" tabindex="0" onclick="if(window.pokkeStartGame)window.pokkeStartGame('poke');">
+          <div class="hero-panel-banner">01 · HADA</div>
+          <div class="char-avatar-box">
+            <div class="char-portrait-frame frame-poke">
+              <img src="assets/portraits/portrait_poke_clean.png?v=9.1" alt="Poke Face" class="char-portrait-img">
+            </div>
+          </div>
+          <div class="char-info">
+            <div class="char-role-pill color-poke">🎤 VOZ PRINCIPAL · 160 HP</div>
+            <h3 class="char-name color-poke-name">POKE</h3>
+            <div class="hero-kit-preview">✦ Eco de Voz · Yaringan · Bis Hada</div>
+            <button class="char-select-btn btn-poke" data-character="poke" onclick="if(window.pokkeStartGame)window.pokkeStartGame('poke');">▶ TOCAR</button>
+          </div>
+        </div>
+
+        <!-- 2. CÉSAR (LUCHA / BRUISER) -->
+        <div class="char-card card-cesar hero-panel" data-character="cesar" tabindex="0" onclick="if(window.pokkeStartGame)window.pokkeStartGame('cesar');">
+          <div class="hero-panel-banner">02 · LUCHA</div>
+          <div class="char-avatar-box">
+            <div class="char-portrait-frame frame-cesar">
+              <img src="assets/portraits/portrait_cesar_clean.png?v=9.1" alt="César Face" class="char-portrait-img">
+            </div>
+          </div>
+          <div class="char-info">
+            <div class="char-role-pill color-cesar">🎸 1RA GUITARRA · 175 HP</div>
+            <h3 class="char-name color-cesar-name">CÉSAR</h3>
+            <div class="hero-kit-preview">✦ Riff Cortante · Clio Turbo · Sangre Caliente</div>
+            <button class="char-select-btn btn-cesar" data-character="cesar" onclick="if(window.pokkeStartGame)window.pokkeStartGame('cesar');">▶ TOCAR</button>
+          </div>
+        </div>
+
+        <!-- 3. FRAN (PSÍQUICO / VELOZ) -->
+        <div class="char-card card-fran hero-panel" data-character="fran" tabindex="0" onclick="if(window.pokkeStartGame)window.pokkeStartGame('fran');">
+          <div class="hero-panel-banner">03 · PSÍQUICO</div>
+          <div class="char-avatar-box">
+            <div class="char-portrait-frame frame-fran">
+              <img src="assets/portraits/portrait_fran_clean.png?v=9.1" alt="Fran Face" class="char-portrait-img">
+            </div>
+          </div>
+          <div class="char-info">
+            <div class="char-role-pill color-fran">🎹 TECLADOS · 145 HP</div>
+            <h3 class="char-name color-fran-name">FRAN</h3>
+            <div class="hero-kit-preview">✦ Onda Lotus · Precognición · Trance Cósmico</div>
+            <button class="char-select-btn btn-fran" data-character="fran" onclick="if(window.pokkeStartGame)window.pokkeStartGame('fran');">▶ TOCAR</button>
+          </div>
+        </div>
+
+        <!-- 4. LUCAS / RANDY (PLANTA / 2DA GUITARRA) -->
+        <div class="char-card card-randy hero-panel" data-character="randy" tabindex="0" onclick="if(window.pokkeStartGame)window.pokkeStartGame('randy');">
+          <div class="hero-panel-banner">04 · PLANTA</div>
+          <div class="char-avatar-box">
+            <div class="char-portrait-frame frame-randy">
+              <img src="assets/portraits/portrait_randy_clean.png?v=9.1" alt="Randy Face" class="char-portrait-img">
+            </div>
+          </div>
+          <div class="char-info">
+            <div class="char-role-pill color-randy">🎸 2DA GUITARRA · 142 HP</div>
+            <h3 class="char-name color-randy-name">LUCAS (RANDY)</h3>
+            <div class="hero-kit-preview">✦ Acorde Espinoso · Dash Eléctrico · Zarza</div>
+            <button class="char-select-btn btn-randy" data-character="randy" onclick="if(window.pokkeStartGame)window.pokkeStartGame('randy');">▶ TOCAR</button>
+          </div>
+        </div>
+
+        <!-- 5. BROOK (AGUA / BERSERKER) -->
+        <div class="char-card card-brock hero-panel" data-character="brock" tabindex="0" onclick="if(window.pokkeStartGame)window.pokkeStartGame('brock');">
+          <div class="hero-panel-banner">05 · AGUA</div>
+          <div class="char-avatar-box">
+            <div class="char-portrait-frame frame-brock">
+              <img src="assets/portraits/portrait_brock_clean.png?v=9.1" alt="Brock Face" class="char-portrait-img">
+            </div>
+          </div>
+          <div class="char-info">
+            <div class="char-role-pill color-brock">🥁 BATERÍA · 165 HP</div>
+            <h3 class="char-name color-brock-name">BROOK</h3>
+            <div class="hero-kit-preview">✦ Olas Platillo · Escudo Bombo · Cruzada</div>
+            <button class="char-select-btn btn-brock" data-character="brock" onclick="if(window.pokkeStartGame)window.pokkeStartGame('brock');">▶ TOCAR</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BARRA INFERIOR OCULTA (SOLO NIVEL SURVIVAL · SIN ENCICLOPEDIA, ÁLBUM NI ESTUDIO) -->
+      <div class="char-select-utility-dock" style="display:none;" aria-hidden="true">
+        <div class="stage-selector-box compact-dock-stage">
+          <label for="stage-select">ESCENARIO:</label>
+          <select id="stage-select">
+            <option value="stage_1_garage" selected>Nivel 2: Ruta Concretada (Supervivencia)</option>
+            <option value="stage_2_laguna" hidden disabled>Episodio 2: La Laguna La Rosita</option>
+            <option value="stage_3_ruta" hidden disabled>Episodio 3: La Ruta Provincial</option>
+            <option value="stage_4_bosque" hidden disabled>Episodio 4: El Bosque de Sombras</option>
+            <option value="stage_5_amanecer" hidden disabled>Episodio 5: El Portal del Amanecer</option>
+            <option value="stage_6_plaza" hidden disabled>Episodio 6: La Plaza Lotus</option>
+            <option value="stage_7_vacio" hidden disabled>Episodio 7: El Vacío Cuántico</option>
+            <option value="stage_8_festival" hidden disabled>Episodio 8: El Gran Festival</option>
+            <option value="stage_9_rostremkran" hidden disabled>Episodio 9: La Nave Rostremkran</option>
+          </select>
+        </div>
+        <div class="char-dock-actions">
+          <button id="btn-open-catalog" class="dock-mini-btn btn-catalog" onclick="if(window.pokkeGame&&window.pokkeGame.ui){window.pokkeGame.ui.showItemsCatalogModal();}else{document.getElementById('items-catalog-modal').classList.remove('hidden');}">🎒 Enciclopedia</button>
+          <button id="btn-open-album" class="dock-mini-btn btn-album">🃏 Álbum (<span id="menu-cards-count">0</span>/38)</button>
+          <button id="btn-open-talents" class="dock-mini-btn btn-talents">⭐ Estudio (<span id="menu-fame-display">0</span> FAMA)</button>
+        </div>
+      </div>
+
+      <div class="instructions-footer">
+        <span>🎮 <strong>Controles:</strong> WASD / Flechas para moverte | <strong>[SHIFT]:</strong> Dash | <strong>[ESPACIO]:</strong> Ultimate | <strong>[ESC/P]:</strong> Pausa</span>
+      </div>
+    </div>
+
+    <!-- MODAL TUTORIAL INTERACTIVO ESTILO GBA-DS -->
+    <div id="tutorial-modal" class="overlay-modal hidden">
+      <div class="tutorial-modal-card gba-rom-box">
+        <div class="modal-header-retro">
+          <span class="modal-title-neon" id="tut-header-title">📖 GUÍA DEL RECITAL (1/4)</span>
+          <button id="btn-tut-skip" class="tut-skip-btn" onclick="if(window.pokkeCloseTutorial)window.pokkeCloseTutorial(true);">SALTAR ⏭️</button>
+        </div>
+
+        <div class="tut-step-body" id="tut-step-body">
+          <div class="tut-step-icon" id="tut-step-icon">🎮</div>
+          <h3 class="tut-step-heading" id="tut-step-heading">MOVIMIENTO Y ATAQUE</h3>
+          <p class="tut-step-text" id="tut-step-text">Muévete con WASD o Flechas. Tus instrumentos disparan solos al ritmo de la música. Usa SHIFT para hacer Dash y ESPACIO cuando cargues tu Definitiva.</p>
+          <div class="tut-step-tip" id="tut-step-tip">💡 Consejo: Rompe cajas en la pista para conseguir EXP, vida o imanes.</div>
+        </div>
+
+        <div class="tut-dots-row" id="tut-dots-row"></div>
+
+        <div class="tut-footer-nav">
+          <button id="btn-tut-prev" class="neon-btn tut-btn-sec" onclick="if(window.pokkeTutorialStep)window.pokkeTutorialStep(-1);">⬅️ ANTERIOR</button>
+          <button id="btn-tut-next" class="neon-btn btn-primary tut-btn-next" onclick="if(window.pokkeTutorialStep)window.pokkeTutorialStep(1);">SIGUIENTE ➡️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE OPCIONES -->
+    <div id="options-modal" class="modal-backdrop hidden">
+      <div class="options-modal-card">
+        <div class="modal-header-retro">
+          <span class="modal-title-neon">⚙️ CONFIGURACIÓN & OPCIONES</span>
+          <button id="btn-close-options" class="btn-close-icon" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('options-modal');}else{document.getElementById('options-modal').classList.add('hidden');}">✕</button>
+        </div>
+        
+        <div class="options-section">
+          <h3 class="options-group-title">🔊 AUDIO & MÚSICA</h3>
+          <div class="option-slider-row">
+            <label for="opt-music-volume">Música del Escenario:</label>
+            <input type="range" id="opt-music-volume" min="0" max="100" value="22" class="neon-slider">
+            <span id="opt-music-val" class="slider-val-tag">22%</span>
+          </div>
+          <div class="option-slider-row">
+            <label for="opt-sfx-volume">Efectos de Sonido (SFX):</label>
+            <input type="range" id="opt-sfx-volume" min="0" max="100" value="80" class="neon-slider">
+            <span id="opt-sfx-val" class="slider-val-tag">80%</span>
+          </div>
+          <div class="option-slider-row" style="margin-top: 14px;">
+            <button id="opt-btn-mute" class="neon-btn btn-danger" style="width:100%; padding:10px 14px; font-weight:800; letter-spacing:1px;" onclick="if(window.pokkeToggleGlobalMute)window.pokkeToggleGlobalMute();">🔊 SILENCIAR TODO EL AUDIO</button>
+          </div>
+          <div class="option-slider-row" style="margin-top: 10px;">
+            <button id="opt-btn-overhead-hp" class="neon-btn" style="width:100%; padding:9px 14px; font-weight:800; border:1px solid #2ed573; background:rgba(46,213,115,0.16); color:#2ed573;" onclick="if(window.pokkeToggleOverheadHp)window.pokkeToggleOverheadHp();">❤️ BARRA DE VIDA SOBRE EL PERSONAJE: ACTIVADA</button>
+          </div>
+          <div class="option-slider-row" style="margin-top: 10px;">
+            <button id="opt-btn-vfx-clarity" class="neon-btn" style="width:100%; padding:9px 14px; font-weight:800; border:1px solid #00f3ff; background:rgba(0,243,255,0.16); color:#00f3ff;" onclick="if(window.pokkeToggleVfxClarity)window.pokkeToggleVfxClarity();">🎨 PODERES DE BANDA: MODO CLARO (LEGIBLE)</button>
+          </div>
+        </div>
+
+        <div class="options-section">
+          <h3 class="options-group-title">🎮 CONTROLES DE JUEGO</h3>
+          <div class="controls-guide-grid">
+            <div class="ctrl-row"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / <kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd> <span>Mover al personaje por la Arena</span></div>
+            <div class="ctrl-row"><kbd>ESPACIO</kbd> <span>Habilidad Definitiva / Despertar Sónico</span></div>
+            <div class="ctrl-row"><kbd>ESC</kbd> / <kbd>P</kbd> <span>Pausar partida e inventario</span></div>
+            <div class="ctrl-row"><kbd>M</kbd> <span>Silenciar / Activar Música y Audio (Mute)</span></div>
+            <div class="ctrl-row"><kbd>F1</kbd> / <kbd>🛠️ DEV</kbd> <span>Consola de desarrollador / Spawn</span></div>
+          </div>
+        </div>
+
+        <div class="options-section">
+          <h3 class="options-group-title">🏟️ ARENA DE COMBATE</h3>
+          <p class="options-info-text" style="font-size:12px;color:#a4b0be;margin:0;line-height:1.4;">
+            Arena oficial: <strong>5000 × 2790 px</strong> (Tileset 32×32 px de alta densidad).
+            Perímetro sólido con vallas neón, público alien y partidas frenéticas de 10:00 min.
+          </p>
+        </div>
+
+        <div class="modal-footer-retro">
+          <button id="btn-save-options" class="neon-btn btn-confirm" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('options-modal');}else{document.getElementById('options-modal').classList.add('hidden');}">ACEPTAR & VOLVER</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE SALIR -->
+    <div id="exit-modal" class="modal-backdrop hidden">
+      <div class="exit-modal-card">
+        <div class="modal-header-retro">
+          <span class="modal-title-neon">🚪 SALIR DEL RECITAL</span>
+          <button id="btn-close-exit" class="btn-close-icon" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('exit-modal');}else{document.getElementById('exit-modal').classList.add('hidden');}">✕</button>
+        </div>
+
+        <div class="exit-art-container">
+          <img src="assets/sprites/Comic_parteatras.jpeg" alt="Pokkefriends Album Back" class="exit-comic-thumb">
+          <div class="exit-lore-content">
+            <h3 class="exit-band-header">POKKEFRIENDS · ROSTREMKRAM</h3>
+            <p class="exit-castelli">CASTELLI 2026 · AI7 RECORDS · BERSERKER</p>
+            <div class="exit-tracklist-box">
+              <span class="tracklist-title">TRACKLIST OFICIAL:</span>
+              <ol class="tracklist-ol">
+                <li>Intro</li>
+                <li>Miami Despedida</li>
+                <li>Rutas Concretadas</li>
+                <li>Dancing in the Lights</li>
+                <li>Despertar sin mí</li>
+                <li>El Fin Será</li>
+                <li>Constelación Teatral</li>
+                <li>Camaleón sin color</li>
+                <li>Ritual en Llamas</li>
+                <li>Help Me</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <p class="exit-farewell-text">
+          ¡Gracias por jugar y escuchar a Pokkefriends! Para salir completamente del juego, puedes cerrar esta pestaña del navegador cuando desees.
+        </p>
+
+        <div class="modal-footer-retro">
+          <button id="btn-resume-from-exit" class="neon-btn btn-confirm" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('exit-modal');}else{document.getElementById('exit-modal').classList.add('hidden');}">⬅️ VOLVER AL JUEGO</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTÓN TOGGLE ADMIN / DEV -->
+    <button id="btn-toggle-admin" style="display:none !important;" aria-hidden="true" class="admin-toggle-btn" title="Panel de Administrador / Debug (F1)">🛠️ DEV</button>
+
+    <!-- TELEMETRÍA DPS MILIMÉTRICA FLOTANTE (MODO DEV) -->
+    <div id="dev-dps-hud" class="dev-dps-hud hidden"></div>
+
+    <!-- DRAWER / PANEL ADMIN (WORKBENCH DEV COMPLETO) -->
+    <div id="admin-drawer" class="admin-panel hidden">
+      <div class="admin-header">
+        <span>🛠️ MODO ADMINISTRADOR (DEV)</span>
+        <button onclick="document.getElementById('admin-drawer').classList.add('hidden')" style="background:none;border:none;color:#fff;cursor:pointer;font-size:16px;">✕</button>
+      </div>
+
+      <!-- SECCIÓN 1: HÉROES, LÍDER, FASE & BANDA -->
+      <div class="admin-spawner-section" style="margin-top:0; border-top:none; padding-top:0;">
+        <div class="spawner-title">🎸 LÍDER, ESCUADRÓN & FASE (0–3):</div>
+        <select id="adm-hero-select" class="adm-select">
+          <option value="poke">🎤 POKE (Hada)</option>
+          <option value="cesar">🎸 CÉSAR (Lucha)</option>
+          <option value="fran">🎹 FRAN (Psíquico)</option>
+          <option value="brock">🥁 BROCK (Agua)</option>
+          <option value="randy">🌿 RANDY (Planta)</option>
+        </select>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-switch-leader" class="adm-btn adm-sub-btn" style="background:#9b5de5;color:#fff;border-color:#c084fc;">🔄 Cambiar Líder</button>
+          <button id="adm-recruit-selected" class="adm-btn adm-sub-btn" style="background:#00cec9;color:#000;border-color:#00f3ff;">➕ Reclutar</button>
+        </div>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-stage-0" class="adm-btn adm-sub-btn">F0 Base</button>
+          <button id="adm-stage-1" class="adm-btn adm-sub-btn">F1</button>
+          <button id="adm-stage-2" class="adm-btn adm-sub-btn">F2</button>
+          <button id="adm-stage-3" class="adm-btn adm-sub-btn">F3 Final</button>
+        </div>
+        <div class="spawner-actions">
+          <button id="adm-squad-recruit-modal" class="adm-btn adm-sub-btn" style="background:#00cec9;color:#000;">👥 Reclutar Modal</button>
+          <button id="adm-squad-recruit-all" class="adm-btn adm-sub-btn" style="background:#ffea00;color:#000;font-weight:900;">👑 Banda 5/5</button>
+        </div>
+      </div>
+
+      <!-- SECCIÓN 2: ARMAS, EVOLUCIÓN & BANDA 5/5 -->
+      <div class="admin-spawner-section">
+        <div class="spawner-title">⚔️ ARMA DEL LÍDER & VARIANTES FINALES:</div>
+        <select id="adm-weapon-variant" class="adm-select">
+          <option value="stage1">Etapa 1 (Primaria)</option>
+          <option value="stage2">Etapa 2 (Secundaria)</option>
+          <option value="final1">Final 1/3</option>
+          <option value="final2">Final 2/3</option>
+          <option value="final3">Final 3/3</option>
+        </select>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-apply-weapon" class="adm-btn adm-sub-btn" style="background:#ff2a85;color:#fff;border-color:#ff79c6;">⚡ Equipar Etapa</button>
+          <button id="adm-max-weapon" class="adm-btn adm-sub-btn" style="background:#f39c12;color:#000;border-color:#ffea00;">★ Subir Nv.5</button>
+        </div>
+        <select id="adm-band-weapon-select" class="adm-select">
+          <option value="band_pentagrama">⭐ Sinfonía del Pentagrama (5/5)</option>
+          <option value="band_meteoro_recital">☄️ Pogo Meteorito (5/5)</option>
+          <option value="band_caravana_cosmica">🌠 Caravana Cósmica (5/5)</option>
+        </select>
+        <button id="adm-give-band-weapon" class="adm-btn" style="width:100%;text-align:center;background:#ffea00;color:#000;font-weight:900;">👑 Activar / +1 Arma Banda 5/5</button>
+      </div>
+
+      <!-- SECCIÓN 3: INYECTOR DE HABILIDADES (15), FUSIONES & ÍTEMS -->
+      <div class="admin-spawner-section">
+        <div class="spawner-title">🧩 SKILLS (15), FUSIONES & ÍTEMS:</div>
+        <select id="adm-skill-select" class="adm-select">
+          <option value="skill_yaringan">👁️ Poke · Yaringan (Marcado/Expl.)</option>
+          <option value="skill_circulo_social">🎪 Poke · Círculo Social (Pista/Cur.)</option>
+          <option value="skill_amplificador_hada">📻 Poke · Amplificador Hada (Bafle)</option>
+          <option value="skill_modo_furgoneta">🚗 César · Clio Turbo (Órbita)</option>
+          <option value="skill_pua_sismica">🌋 César · Púa Sísmica (Grieta)</option>
+          <option value="skill_estereo_blindado">🛡️ César · Estéreo Blindado (Arm.)</option>
+          <option value="skill_cruzada">⚡ Brock · Cruzada (Compás/Combos)</option>
+          <option value="skill_colgado_extremo">☁️ Brock · Colgado Extremo (Slow)</option>
+          <option value="skill_olas_platillo">🌊 Brock · Olas de Platillo (Push)</option>
+          <option value="skill_locura_cosmica">🌀 Fran · Fran The Creator (Trance)</option>
+          <option value="skill_inspiracion_lotus">🪷 Fran · Inspiración Lotus (Órbita)</option>
+          <option value="skill_sinte_astral">🎹 Fran · Base Astral (Dardos)</option>
+          <option value="skill_acorde_espinoso">🌿 Randy · Acorde Espinoso (Zarzas)</option>
+          <option value="skill_fotosintesis_sonora">💖 Randy · Fotosíntesis Sonora (Cura)</option>
+          <option value="skill_resonancia_vegetal">🍄 Randy · Resonancia Vegetal (Minas)</option>
+        </select>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-give-skill" class="adm-btn adm-sub-btn">➕ +1 Nv</button>
+          <button id="adm-max-skill" class="adm-btn adm-sub-btn">🔥 Nv.8 Máx</button>
+          <button id="adm-force-fusion" class="adm-btn adm-sub-btn" style="border-color:#ffea00;color:#ffea00;">💎 Fusión</button>
+        </div>
+        <select id="adm-item-select" class="adm-select"></select>
+        <button id="adm-give-item" class="adm-btn" style="width:100%;text-align:center;">🎒 Equipar Ítem / Pasiva Seleccionada</button>
+      </div>
+
+      <!-- SECCIÓN 4: TELEMETRÍA DPS & DUMMY DE PRUEBAS -->
+      <div class="admin-spawner-section">
+        <div class="spawner-title">🎯 BANCO DE PRUEBAS DPS MILIMÉTRICO:</div>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-toggle-dps-hud" class="adm-btn adm-sub-btn" style="background:#2ed57322;border-color:#2ed573;color:#2ed573;">📊 Medidor DPS: OFF</button>
+          <button id="adm-reset-dps" class="adm-btn adm-sub-btn">🔄 Reset DPS</button>
+        </div>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-spawn-dummy" class="adm-btn adm-sub-btn" style="background:#ffea0022;border-color:#ffea00;color:#ffea00;">🎯 Spawn Dummy DPS</button>
+          <button id="adm-clear-dummies" class="adm-btn adm-sub-btn">🧹 Quitar Dummies</button>
+        </div>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <button id="adm-hp-full" class="adm-btn adm-sub-btn">❤️ HP 100%</button>
+          <button id="adm-hp-25" class="adm-btn adm-sub-btn">💢 HP 25%</button>
+          <button id="adm-reset-cds" class="adm-btn adm-sub-btn">⚡ CDs 0s</button>
+        </div>
+        <div class="spawner-actions">
+          <button id="adm-freeze-ai" class="adm-btn adm-sub-btn">❄️ Congelar Mobs: OFF</button>
+          <button id="adm-god-mode" class="adm-btn adm-sub-btn">🛡️ Modo Dios: OFF</button>
+        </div>
+      </div>
+
+      <!-- SECCIÓN 5: ACCIONES RÁPIDAS, JEFES Y GRIETAS -->
+      <div class="admin-spawner-section">
+        <div class="spawner-title">🌀 GRIETAS, JEFES, TIEMPO & CATÁLOGO:</div>
+        <div class="spawner-actions" style="margin-bottom:6px;">
+          <select id="adm-rift-select" class="adm-select" style="margin-bottom:0;">
+            <option value="1">Grieta Tier 1</option>
+            <option value="2">Grieta Tier 2</option>
+            <option value="3">Grieta Tier 3</option>
+            <option value="4">Grieta Tier 4</option>
+          </select>
+          <button id="adm-spawn-rift" class="adm-btn adm-sub-btn" style="border-color:#d63031;color:#ff7675;">🌀 Abrir Grieta</button>
+        </div>
+        <div class="admin-buttons" style="margin-top:6px;">
+          <button id="adm-open-catalog" class="adm-btn" style="background:linear-gradient(135deg, #00f3ff, #9b5de5);color:#fff;font-weight:900;">📋 CUADRÍCULA DE ÍTEMS & PODERES</button>
+          <button id="adm-boss-parade" class="adm-btn" style="background:linear-gradient(135deg,#ff2a85,#f39c12);color:#fff;font-weight:900;">🎬 PASARELA DE BOSSES</button>
+          <button id="adm-spawn-colossal-boss" class="adm-btn btn-danger-dev">👑 INVOCAR JEFE GIGANTE (Titán Decreto-0)</button>
+          <div class="spawner-actions">
+            <button id="adm-level-up" class="adm-btn adm-sub-btn">⬆️ +1 Nv</button>
+            <button id="adm-level-up-5" class="adm-btn adm-sub-btn">⚡ +5 Nv</button>
+            <button id="adm-evolve-up" class="adm-btn adm-sub-btn" style="border-color:#8c52ff;color:#c084fc;">⭐ +1 Fase</button>
+          </div>
+          <div class="spawner-actions">
+            <button id="adm-skip-time" class="adm-btn adm-sub-btn">⏩ +60s</button>
+            <button id="adm-skip-time-5m" class="adm-btn adm-sub-btn">⏩ +5 min</button>
+            <button id="adm-spawn-crate" class="adm-btn adm-sub-btn">📦 Cofre</button>
+          </div>
+          <div class="spawner-actions">
+            <button id="adm-summon-tongas" class="adm-btn adm-sub-btn">🎸 Tongas</button>
+            <button id="adm-summon-emiliano" class="adm-btn adm-sub-btn">🗡️ Emiliano</button>
+            <button id="adm-summon-porky" class="adm-btn adm-sub-btn">🐕 Porky</button>
+          </div>
+          <div class="spawner-actions">
+            <button id="adm-event-portal" class="adm-btn adm-sub-btn">🌀 Portal</button>
+            <button id="adm-event-puzzle" class="adm-btn adm-sub-btn">🔢 Puzzle</button>
+            <button id="adm-event-totem" class="adm-btn adm-sub-btn">🏛️ Tótem</button>
+            <button id="adm-event-secret-rope" class="adm-btn adm-sub-btn" style="border-color:#ffea00;color:#ffea00;">🪢 Soga Secreta</button>
+          </div>
+          <div class="spawner-actions">
+            <button id="adm-spawn-miniboss-1" class="adm-btn adm-sub-btn">👓 Mini 1</button>
+            <button id="adm-spawn-miniboss-2" class="adm-btn adm-sub-btn">💼 Mini 2</button>
+            <button id="adm-add-heart" class="adm-btn adm-sub-btn">💖 +Corazón</button>
+            <button id="adm-add-fame" class="adm-btn adm-sub-btn">⭐ +1K Fama</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spawner de Monstruos Específicos -->
+      <div class="admin-spawner-section">
+        <div class="spawner-title">👾 PROBADOR DE PÚBLICO / MONSTRUOS:</div>
+        <select id="adm-monster-select" class="adm-select">
+          <option value="DEV_TARGET_DUMMY">🎯 Muñeco de Pruebas (DPS Dummy)</option>
+          <option value="CELL_ZOMBIE">📱 Horda Lenta (Zombi del Celular)</option>
+          <option value="RUSH_CITIZEN">🏃 Horda Rápida (Fans Acelerados)</option>
+          <option value="DISCOUNT_RUNNER">⚡ Enjambre Veloz (Línea Recta)</option>
+          <option value="BOUNCER_GUARD">🛡️ Tanque (Patovica de Seguridad)</option>
+          <option value="ALGORITHM_HATER">🗯️ Hater Distancia (Tira Quejas)</option>
+          <option value="SILENCE_DRONE">🔇 Silenciador (Zona Sin Sonido)</option>
+          <option value="OVERLOAD_FAN">💣 Explosivo Suicida (Fan Sobrecargado)</option>
+          <option value="CORP_PRODUCER">🎩 Invocador Élite (Productor)</option>
+          <option value="AUDIO_CABLE_CREEPER">⚡ Trampero (Cables Eléctricos)</option>
+          <option value="SOUND_ENGINEER_SNIPER">🎯 Francotirador (Sonidista Láser)</option>
+          <option value="MOSH_PIT_PUNKER">🤘 Asaltante Aéreo (Punker Pogo)</option>
+          <option value="MINI_INSPECTOR_GARAGE">📢 Mini-Jefe 0 (Inspector Ruidos)</option>
+          <option value="MINI_HIPSTER_CRITIC">👓 Mini-Jefe 1 (Crítico Musical)</option>
+          <option value="MINI_CORP_AGENT">💼 Mini-Jefe 2 (Agente Corporativo)</option>
+          <option value="BOSS_COLOSSAL_ECHARREON">👑 Titán Decreto-0 (Coloso Final)</option>
+          <option value="BOSS_INTENDENTE_ECHARREON">🏛️ Comandante Veto (Prefecto del Silencio)</option>
+          <option value="BOSS_DJ_GLITCHOV">🎧 Jefe DJ Glitchov (Algoritmo)</option>
+          <option value="BOSS_MECHA_GIGAWATT">⚡ Jefe Monstruo de la Estática (Mecha)</option>
+          <option value="BOSS_GRAND_SILENCER">🔮 Jefe Gran Silenciador (Rostremkran)</option>
+        </select>
+        <div class="spawner-actions">
+          <button id="adm-spawn-1-mob" class="adm-btn adm-sub-btn">Spawn x1</button>
+          <button id="adm-spawn-5-mobs" class="adm-btn adm-sub-btn">Spawn x5</button>
+          <button id="adm-clear-enemies" class="adm-btn adm-sub-btn" style="background:#d63031;color:#fff;font-weight:bold;">🧹 Eliminar Todos</button>
+          <button id="adm-toggle-waves" class="adm-btn adm-sub-btn" style="background:#0984e3;color:#fff;font-weight:bold;">⏸ Frenar Oleadas: OFF</button>
+        </div>
+      </div>
+
+      <!-- REPRODUCTOR / TESTER DE AUDIO GBA (MODO DEV) -->
+      <div class="admin-audio-section">
+        <div class="spawner-title">🎵 ÁLBUM COMPLETO GBA & ORIGINAL (MODO DEV):</div>
+        <select id="adm-audio-track-select" class="adm-select">
+          <option value="03_ruta_gba" selected>03. Ruta Concretada (Nivel 2 - GBA)</option>
+          <option value="01_intro_gba">01. Intro Pokkefriends (Menú - GBA)</option>
+          <option value="02_miami_gba">02. Miami Despedida (Nivel 1 - GBA)</option>
+          <option value="04_dancing_gba">04. Dancing in the Light (Nivel 3 - GBA)</option>
+          <option value="05_despertar_gba">05. Despertar Sin Mí (Nivel 4 - GBA)</option>
+          <option value="06_elfin_gba">06. El Fin Será (Nivel 5 - GBA)</option>
+          <option value="07_constelacion_gba">07. Constelación Teatral (Nivel 6 - GBA)</option>
+          <option value="08_camaleon_gba">08. Camaleón Sin Color (Nivel 7 - GBA)</option>
+          <option value="09_ritual_gba">09. Ritual en Llamas (Nivel 8 - GBA)</option>
+          <option value="10_helpme_gba">10. Help Me (Nivel 9 - GBA)</option>
+          <option value="solperdido_gba">★ Sol Perdido (Tongas - GBA)</option>
+          <option value="tinieblas_gba">★ Tinieblas (Akioh - GBA)</option>
+          <option value="orig_01_intro">🎤 01. Intro (Original MP3)</option>
+          <option value="orig_02_miami">🎤 02. Miami Despedida (Coloso / Original c/Voz)</option>
+          <option value="orig_03_ruta">🎤 03. Ruta Concretada (Original c/Voz)</option>
+          <option value="orig_04_dancing">🎤 04. Dancing in the Light (Original c/Voz)</option>
+          <option value="orig_05_despertar">🎤 05. Despertar Sin Mí (Original c/Voz)</option>
+          <option value="orig_06_elfin">🎤 06. El Fin Será (Original c/Voz)</option>
+          <option value="orig_07_constelacion">🎤 07. Constelación Teatral (Original c/Voz)</option>
+          <option value="orig_08_camaleon">🎤 08. Camaleón Sin Color (Original c/Voz)</option>
+          <option value="orig_09_ritual">🎤 09. Ritual en Llamas (Original c/Voz)</option>
+          <option value="orig_10_helpme">🎤 10. Help Me (Original c/Voz)</option>
+          <option value="orig_solperdido">🎤 Sol Perdido (Original c/Voz)</option>
+          <option value="orig_tinieblas">🎤 Tinieblas (Original c/Voz)</option>
+        </select>
+        <div class="adm-audio-controls">
+          <button id="adm-audio-rewind" class="adm-btn adm-sub-btn" title="Retroceder 15 segundos">⏪ -15s</button>
+          <button id="adm-audio-play-pause" class="adm-btn adm-sub-btn" style="background:#00b894;color:#fff;font-weight:bold;">▶ Play / Pausa</button>
+          <button id="adm-audio-forward" class="adm-btn adm-sub-btn" title="Adelantar 15 segundos">⏩ +15s</button>
+        </div>
+        <div class="adm-audio-scrubber-row">
+          <input type="range" id="adm-audio-seek" min="0" max="100" value="0" step="0.2" class="adm-audio-slider">
+          <span id="adm-audio-time" class="adm-audio-time-label">00:00 / 00:00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE CAJA DE EQUIPO EN EL MAPA (RECLUTAR / POTENCIAR SOLISTA) -->
+    <div id="crate-modal" class="overlay-modal hidden">
+      <div class="modal-box crate-box">
+        <h2 class="modal-title neon-pulse">📦 ¡CAJA DE EQUIPO ENCONTRADA!</h2>
+        <p class="modal-subtitle">¿Deseas reclutar un nuevo músico para el escuadrón o potenciar a tu artista solista?</p>
+        <div id="crate-options" class="cards-container"></div>
+      </div>
+    </div>
+
+    <!-- MODAL DE RECOMPENSA DE GRIETA (4 GRIETAS POR PARTIDA DE 10M) -->
+    <div id="rift-reward-modal" class="overlay-modal hidden">
+      <div class="modal-box crate-box" style="max-width:920px;">
+        <h2 id="rift-reward-title" class="modal-title neon-pulse">🌀 ¡GUARDIÁN DE LA GRIETA DERROTADO!</h2>
+        <p id="rift-reward-subtitle" class="modal-subtitle">Elige si deseas reclutar a un compañero de banda o tomar recompensas de combate, EXP y botín:</p>
+        <div id="rift-reward-options" class="cards-container"></div>
+      </div>
+    </div>
+
+    <!-- MODAL DE LA ZONA DE DON RUBÉN (EVENTO RARO DE BAR: PIZZAS VS CERVEZAS) -->
+    <div id="ruben-bar-modal" class="overlay-modal hidden">
+      <div class="modal-box crate-box" style="max-width:860px; border-color:#e67e22; box-shadow:0 0 36px rgba(230,126,34,0.45);">
+        <div style="display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:10px; flex-wrap:wrap;">
+          <img id="ruben-bar-portrait" src="assets/portraits/portrait_don_ruben.png" alt="Rubén de La Zona" style="width:74px; height:74px; border-radius:12px; border:2px solid #ffd32a; object-fit:cover; box-shadow:0 0 14px rgba(255,211,42,0.5);">
+          <div style="text-align:left; max-width:620px;">
+            <h2 id="ruben-bar-title" class="modal-title neon-pulse" style="color:#ffd32a; margin:0 0 4px 0;">🍻 ¡MESA INVITADA EN LA ZONA!</h2>
+            <p id="ruben-bar-subtitle" class="modal-subtitle" style="margin:0; font-size:13px;">Rubén de La Zona y su grupo invitan a la banda después del toque. Elegí qué compartir (cambia según tu personaje):</p>
+          </div>
+        </div>
+        <div id="ruben-bar-options" class="cards-container"></div>
+      </div>
+    </div>
+
+    <!-- MODAL DE ESTUDIO DE ENSAYO (ÁRBOL DE TALENTOS PERMANENTES) -->
+    <div id="talent-modal" class="overlay-modal hidden">
+      <div class="modal-box talent-box">
+        <h2 class="modal-title">⭐ ESTUDIO DE ENSAYO (MEJORAS PERMANENTES)</h2>
+        <p class="modal-subtitle">Invierte tu Fama acumulada para empezar cada concierto con mayores ventajas.</p>
+        <div class="fame-balance-box">
+          Fama Disponible: <span id="talent-total-fame" class="stat-value">0</span> ⭐
+        </div>
+        <div id="talent-cards-container" class="talent-grid"></div>
+        <div class="pause-actions" style="margin-top:20px;">
+          <button id="btn-close-talents" class="neon-btn btn-primary" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('talent-modal');}else{document.getElementById('talent-modal').classList.add('hidden');}">GUARDAR Y SALIR</button>
+          <button id="btn-reset-talents" class="neon-btn btn-danger">REEMBOLSAR TALENTOS</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE SUBIR DE NIVEL (LEVEL UP) -->
+    <div id="level-up-modal" class="overlay-modal hidden">
+      <div class="modal-box">
+        <h2 class="modal-title neon-pulse">¡ROSTREMKRAN EN EXPANSIÓN!</h2>
+        <p class="modal-subtitle">Has conectado con el público. Elige una mejora o desata una evolución Overdrive:</p>
+        <div id="level-up-cards" class="cards-container"></div>
+      </div>
+    </div>
+
+    <!-- MODAL DE PAUSA CON BITÁCORA EN VIVO DE TU BUILD + AUDIO SINCRONIZADO -->
+    <div id="pause-modal" class="overlay-modal hidden">
+      <div class="modal-box pause-box pause-rich-box">
+        <div class="pause-header-row">
+          <h2 class="modal-title" style="margin:0;">⏸️ INTERVALO DEL CONCIERTO</h2>
+          <span class="pause-audio-pill">🔇 Audio en pausa exacta</span>
+        </div>
+
+        <div class="pause-grid-2col">
+          <div class="pause-panel">
+            <div class="pause-panel-title">🎸 ARMAS, HABILIDADES Y EVOLUCIONES</div>
+            <div id="pause-weapons-list" class="pause-scroll-list"></div>
+            <div class="pause-panel-title" style="margin-top:10px;">📝 HISTORIAL DE MEJORAS ELEGIDAS</div>
+            <div id="pause-upgrades-history" class="pause-history-list"></div>
+          </div>
+
+          <div class="pause-panel">
+            <div class="pause-panel-title">📊 ESTADÍSTICAS EN VIVO</div>
+            <div id="pause-stats-grid" class="pause-stats-grid"></div>
+            <div class="pause-panel-title" style="margin-top:10px;">👥 ESCUADRÓN Y SINERGIAS</div>
+            <div id="pause-synergies-list" class="pause-chips-wrap"></div>
+            <div class="pause-panel-title" style="margin-top:10px; display:none;">🎴 CARTAS ROSTREMKRAN</div>
+            <div id="pause-cards-chips" class="pause-chips-wrap" style="display:none;"></div>
+          </div>
+        </div>
+
+        <div class="pause-quick-controls">
+          <div class="pause-sliders-group">
+            <label>🎵 Música <input type="range" id="pause-slider-music" min="0" max="100" value="22"></label>
+            <label>🔊 SFX <input type="range" id="pause-slider-sfx" min="0" max="100" value="80"></label>
+          </div>
+          <button id="pause-btn-overhead-hp" class="neon-btn pause-toggle-hp-btn" onclick="if(window.pokkeToggleOverheadHp)window.pokkeToggleOverheadHp();">❤️ Vida sobre PJ: ON</button>
+          <button id="pause-btn-vfx-clarity" class="neon-btn pause-toggle-hp-btn" style="border-color:#00f3ff; color:#00f3ff;" onclick="if(window.pokkeToggleVfxClarity)window.pokkeToggleVfxClarity();">🎨 VFX Banda: Claro</button>
+          <button id="btn-pause-talents" class="neon-btn" style="display:none; padding:8px 14px; font-size:12px; border:1px solid #ffd32a; color:#ffd32a; background:rgba(255,211,42,0.14);">⭐ ESTUDIO DE ENSAYO</button>
+        </div>
+
+        <div class="pause-actions">
+          <button id="btn-resume" class="neon-btn btn-primary">▶ SEGUIR TOCANDO</button>
+          <button id="btn-restart" class="neon-btn btn-danger">🚪 VOLVER AL CAMERINO (MENÚ)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE GAME OVER -->
+    <div id="game-over-modal" class="overlay-modal hidden">
+      <div class="modal-box death-box">
+        <h2 class="modal-title death-title">SE CORTÓ EL CABLE</h2>
+        <p class="modal-subtitle">El cansancio y la estática interrumpieron el concierto en Pokkelandia.</p>
+        <div class="stats-summary">
+          <div>Tiempo en el escenario: <span id="dead-survival-time" class="stat-value">00:00</span></div>
+          <div>Fans despertados: <span id="dead-kills-count" class="stat-value">0</span></div>
+          <div>Nivel de Sintonía alcanzado: <span id="dead-level-reached" class="stat-value">1</span></div>
+        </div>
+        <button id="btn-retry-dead" class="neon-btn btn-primary">OTRO INTENTO</button>
+      </div>
+    </div>
+
+    <!-- MODAL DE VICTORIA -->
+    <div id="victory-modal" class="overlay-modal hidden">
+      <div class="modal-box victory-box">
+        <h2 class="modal-title victory-title">¡RECITAL HISTÓRICO!</h2>
+        <p class="modal-subtitle">¡Has despertado el corazón de Rostremkran y toda Pokkelandia está vibrando!</p>
+        <div class="stats-summary">
+          <div>Duración récord del show: <span id="victory-survival-time" class="stat-value">00:00</span></div>
+          <div>Público total encantado: <span id="victory-kills-count" class="stat-value">0</span></div>
+          <div>Nivel Máximo de Rostremkran: <span id="victory-level-reached" class="stat-value">1</span></div>
+        </div>
+        <div class="modal-actions-row">
+          <button id="btn-next-stage" class="neon-btn btn-success hidden">SIGUIENTE ESCENARIO ⏩</button>
+          <button id="btn-victory-restart" class="neon-btn btn-primary">VOLVER AL MENÚ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE NOVELA VISUAL (MODO HISTORIA) -->
+    <div id="visual-novel-modal" class="overlay-modal hidden">
+      <div class="vn-dialog-container">
+        <button id="vn-btn-skip" class="vn-skip-btn">SALTAR HISTORIA ⏩</button>
+        <div class="vn-portrait-box">
+          <canvas id="vn-portrait-canvas" width="160" height="160"></canvas>
+        </div>
+        <div class="vn-content-box">
+          <div id="vn-speaker-tag" class="vn-speaker">POKE</div>
+          <div id="vn-dialog-text" class="vn-text"></div>
+          <div class="vn-prompt-row">
+            <span class="vn-key-hint">ESPACIO / CLICK PARA CONTINUAR</span>
+            <span class="vn-arrow">▶</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE EVOLUCIÓN TIPO CARTA POKÉMON HOLOGRÁFICA -->
+    <div id="holo-card-modal" class="overlay-modal hidden">
+      <div class="holo-modal-backdrop"></div>
+      <div class="holo-card-wrapper">
+        <div class="holo-card-glow"></div>
+        <div id="holo-card" class="pokemon-card">
+          <div class="card-shimmer"></div>
+          <div class="card-header">
+            <span id="holo-card-type" class="card-element-tag">⚡ ELECTRO / OVERDRIVE</span>
+            <span id="holo-card-hp" class="card-hp-badge">999 POTENCIA</span>
+          </div>
+          <div class="card-art-box">
+            <canvas id="holo-card-canvas" width="280" height="180"></canvas>
+          </div>
+          <div class="card-body">
+            <h3 id="holo-card-title" class="card-title">RANDY OVERDRIVE</h3>
+            <h4 id="holo-card-subtitle" class="card-subtitle">Tormenta de Riffs Hipervoltaje</h4>
+            <p id="holo-card-desc" class="card-desc">Tempestad de rayos en cascada con 12+ rebotes y poder binario.</p>
+            <div class="card-synergy-badge" id="holo-card-recipe">Riffs Eléctricos + Ampli Valvular</div>
+            <div class="card-footer">
+              <span class="card-rarity">★★★ OVERDRIVE LEGENDARIO</span>
+              <span class="card-set">ROSTREMKRAN 2026</span>
+            </div>
+          </div>
+        </div>
+        <button id="btn-holo-collect" class="neon-btn btn-primary btn-collect">¡GUARDAR EN ÁLBUM Y CONTINUAR! 🎵</button>
+      </div>
+    </div>
+
+    <!-- MODAL DEL ÁLBUM DE CARTAS ROSTREMKRAN (VISOR 3D MINIMALISTA) -->
+    <div id="album-modal" class="overlay-modal hidden album-3d-modal">
+      <!-- Fondo espacial estrellado del inicio reutilizado -->
+      <div class="splash-cosmos-starfield"></div>
+
+      <!-- Barra superior minimalista y limpia -->
+      <div class="album-top-bar">
+        <div class="album-filter-wrapper">
+          <button id="btn-album-filter-toggle" class="album-pill-btn" aria-label="Filtrar por Rareza">
+            <span class="filter-icon">✨</span> <span id="album-filter-current-label">TODAS</span>
+          </button>
+          <div id="album-filter-menu" class="album-filter-menu hidden">
+            <button class="album-filter-option active" data-tier="all">🌟 TODAS LAS CARTAS</button>
+            <button class="album-filter-option" data-tier="common">★ COMÚN</button>
+            <button class="album-filter-option" data-tier="holo">★★ HOLO FOIL</button>
+            <button class="album-filter-option" data-tier="fullart">★★★ SECRET RARE / FULL ART</button>
+          </div>
+        </div>
+
+        <div class="album-progress-indicator">
+          <span id="album-current-index-display">01</span> / <span id="album-total-display">38</span>
+          <span class="album-unlocked-dot"></span>
+          <span id="album-unlocked-count">0</span> desbloqueadas
+        </div>
+
+        <button id="btn-close-album" class="album-close-btn" title="Volver al menú" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('album-modal');}else{document.getElementById('album-modal').classList.add('hidden');}">✕</button>
+      </div>
+
+      <!-- Escenario 3D Central con UNA Sola Carta Interactiva -->
+      <div class="album-viewport-3d" id="album-viewport-3d">
+        <!-- Hint sutil de navegación lateral (visible al tocar/click) -->
+        <button id="album-swipe-prev" class="album-nav-arrow arrow-left" aria-label="Carta anterior">❮</button>
+        <button id="album-swipe-next" class="album-nav-arrow arrow-right" aria-label="Carta siguiente">❯</button>
+
+        <!-- Contenedor 3D de la carta individual -->
+        <div class="album-card-container" id="album-card-container">
+          <!-- Renderizado dinámico 3D de la carta seleccionada -->
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL CATÁLOGO VISUAL DE ÍTEMS, SINERGIAS Y PODERES -->
+    <div id="items-catalog-modal" class="overlay-modal hidden">
+      <div class="modal-box catalog-box">
+        <div class="catalog-header">
+          <h2 class="modal-title neon-pulse">🎒 ENCICLOPEDIA & CATÁLOGO DE ÍTEMS Y PODERES</h2>
+          <p class="modal-subtitle">Explorá los kits completos de cada Pokkefriend (pasiva, dash, definitiva, 3 habilidades y sus 3 armas finales), los 24 ítems únicos y sinergias.</p>
+          <div class="catalog-filter-bar">
+            <button class="catalog-tab-btn active" data-tab="characters">🎤 POKEFRIENDS (<span id="cat-chars-count">5</span>)</button>
+            <button class="catalog-tab-btn" data-tab="weapons">🎸 TODAS LAS ARMAS (<span id="cat-weapons-count">28</span>)</button>
+            <button class="catalog-tab-btn" data-tab="passives">🎒 ÍTEMS ÚNICOS (<span id="cat-passives-count">24</span>)</button>
+            <button class="catalog-tab-btn" data-tab="synergies">✨ SINERGIAS (<span id="cat-synergies-count">6</span>)</button>
+          </div>
+        </div>
+        <div id="catalog-grid" class="catalog-grid">
+          <!-- Tarjetas renderizadas dinámicamente -->
+        </div>
+        <div class="catalog-footer">
+          <button id="btn-close-catalog" class="neon-btn btn-primary" onclick="if(window.pokkeCloseModalAndRestoreTitle){window.pokkeCloseModalAndRestoreTitle('items-catalog-modal');}else{document.getElementById('items-catalog-modal').classList.add('hidden');}">CERRAR ENCICLOPEDIA</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- NIVEL 1 INTEGRADO: POKKEFRIENDS MIAMI DESPEDIDA (VIRTUA PÁDEL 3D) -->
+    <div id="level1-padel-modal" class="overlay-modal hidden">
+      <iframe id="level1-padel-frame" title="Nivel 1: Miami Despedida - Virtua Pádel 3D" allow="autoplay"></iframe>
+      <button id="btn-close-level1-padel" onclick="if(window.pokkeCloseLevel1Padel)window.pokkeCloseLevel1Padel();">🪐 PLANETAS</button>
+    </div>
+  </div>
+
+  <script>
+    window.__pokkeTestMode = false;
+    window._openedFromTitle = false;
+
+    window.pokkeCloseAllModals = function() {
+      ['items-catalog-modal', 'album-modal', 'talent-modal', 'options-modal', 'exit-modal', 'holo-card-modal'].forEach(function(mId) {
+        var mEl = document.getElementById(mId);
+        if (mEl) mEl.classList.add('hidden');
+      });
+    };
+
+    window.pokkeCloseModalAndRestoreTitle = function(mId) {
+      var mEl = document.getElementById(mId);
+      if (mEl) mEl.classList.add('hidden');
+      if (window._openedFromTitle) {
+        var tEl = document.getElementById('title-screen');
+        if (tEl) tEl.classList.remove('hidden');
+        window._openedFromTitle = false;
+      }
+    };
+
+    window.pokkeOpenCatalog = function() {
+      window.pokkeCloseAllModals();
+      window._openedFromTitle = true;
+      var tEl = document.getElementById('title-screen');
+      if (tEl) tEl.classList.add('hidden');
+      var mEl = document.getElementById('items-catalog-modal');
+      if (mEl) {
+        mEl.classList.remove('hidden');
+        mEl.style.zIndex = '200000';
+      }
+      if (window.pokkeGame && window.pokkeGame.ui && typeof window.pokkeGame.ui.showItemsCatalogModal === 'function') {
+        window.pokkeGame.ui.showItemsCatalogModal();
+      }
+    };
+
+    window.pokkeOpenAlbum = function() {
+      window.pokkeCloseAllModals();
+      window._openedFromTitle = true;
+      var tEl = document.getElementById('title-screen');
+      if (tEl) tEl.classList.add('hidden');
+      var mEl = document.getElementById('album-modal');
+      if (mEl) {
+        mEl.classList.remove('hidden');
+        mEl.style.zIndex = '200000';
+      }
+      if (window.pokkeGame && window.pokkeGame.ui && typeof window.pokkeGame.ui.showAlbumModal === 'function') {
+        window.pokkeGame.ui.showAlbumModal();
+      }
+    };
+
+    window.pokkeOpenTalents = function() {
+      window.pokkeCloseAllModals();
+      window._openedFromTitle = true;
+      var tEl = document.getElementById('title-screen');
+      if (tEl) tEl.classList.add('hidden');
+      var mEl = document.getElementById('talent-modal');
+      if (mEl) {
+        mEl.classList.remove('hidden');
+        mEl.style.zIndex = '200000';
+      }
+      if (window.pokkeGame && window.pokkeGame.ui && typeof window.pokkeGame.ui.showTalentTree === 'function') {
+        window.pokkeGame.ui.showTalentTree();
+      }
+    };
+
+    window.pokkeOpenOptions = function() {
+      window.pokkeCloseAllModals();
+      window._openedFromTitle = true;
+      var tEl = document.getElementById('title-screen');
+      if (tEl) tEl.classList.add('hidden');
+      var mEl = document.getElementById('options-modal');
+      if (mEl) {
+        mEl.classList.remove('hidden');
+        mEl.style.zIndex = '200000';
+      }
+    };
+
+    window.pokkeOpenExit = function() {
+      window.pokkeCloseAllModals();
+      window._openedFromTitle = true;
+      var tEl = document.getElementById('title-screen');
+      if (tEl) tEl.classList.add('hidden');
+      var mEl = document.getElementById('exit-modal');
+      if (mEl) {
+        mEl.classList.remove('hidden');
+        mEl.style.zIndex = '200000';
+      }
+    };
+
+    window.pokkeGoToWorlds = function(isTest) {
+      window.__pokkeTestMode = false;
+      window._openedFromTitle = false;
+      window.pokkeCloseAllModals();
+      if (window.pokkeGame && window.pokkeGame.audio) {
+        window.pokkeGame.audio.playMenuMusic();
+      }
+      ['title-screen', 'start-screen'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      var ws = document.getElementById('worlds-screen');
+      if (ws) ws.classList.remove('hidden');
+      var wBadge = document.getElementById('worlds-dev-badge');
+      if (wBadge) {
+        if (window.__pokkeTestMode) wBadge.classList.remove('hidden');
+        else wBadge.classList.add('hidden');
+      }
+      var devBtn = document.getElementById('btn-toggle-admin');
+      if (devBtn) {
+        if (window.__pokkeTestMode) devBtn.style.setProperty('display', 'block', 'important');
+        else devBtn.style.setProperty('display', 'none', 'important');
+      }
+    };
+
+    window.pokkeStartLevel1 = function() {
+      if (typeof window.pokkeCloseAllModals === 'function') window.pokkeCloseAllModals();
+      if (!window.pokkeGame) {
+        if (typeof window.initPokkeGame === 'function') window.initPokkeGame();
+        else if (typeof initPokkeGame === 'function') initPokkeGame();
+      }
+      if (window.pokkeGame && typeof window.pokkeGame.startLevel1Padel === 'function' && document.getElementById('level1-padel-modal')) {
+        window.pokkeGame.isTestMode = false;
+        window.pokkeGame.startLevel1Padel();
+        return;
+      }
+      if (window.pokkeGame && typeof window.pokkeGame.startLevel1Tennis === 'function') {
+        window.pokkeGame.isTestMode = false;
+        window.pokkeGame.startLevel1Tennis();
+      }
+    };
+
+    window.pokkeCloseLevel1Padel = function(goWorld2) {
+      if (window.pokkeGame && typeof window.pokkeGame.closeLevel1Padel === 'function') {
+        window.pokkeGame.closeLevel1Padel(!!goWorld2);
+      } else {
+        var modal = document.getElementById('level1-padel-modal');
+        var frame = document.getElementById('level1-padel-frame');
+        if (frame) frame.src = 'about:blank';
+        if (modal) modal.classList.add('hidden');
+        if (goWorld2 && window.pokkeStartWorld2) window.pokkeStartWorld2();
+        else if (window.pokkeGoToWorlds) window.pokkeGoToWorlds(false);
+      }
+    };
+
+    window.pokkeStartWorld2 = function() {
+      var cleared1 = false;
+      try { cleared1 = localStorage.getItem('pokke_world1_cleared') === '1'; } catch (e) {}
+      if (!cleared1 && !window.__pokkeTestMode) {
+        if (window.pokkeRefreshWorldsLockState) window.pokkeRefreshWorldsLockState();
+        return;
+      }
+      var stSel = document.getElementById('stage-select');
+      if (stSel) stSel.value = 'stage_1_garage';
+      if (window.pokkeGoToCharSelect) window.pokkeGoToCharSelect(false);
+    };
+
+    window.pokkeGoToCharSelect = function(isTest) {
+      window.__pokkeTestMode = false;
+      window._openedFromTitle = false;
+      window.pokkeCloseAllModals();
+      if (window.pokkeGame && window.pokkeGame.audio) {
+        window.pokkeGame.audio.playMenuMusic();
+      }
+      var titleScreen = document.getElementById('title-screen');
+      if (titleScreen) titleScreen.classList.add('hidden');
+      var worldsScreen = document.getElementById('worlds-screen');
+      if (worldsScreen) worldsScreen.classList.add('hidden');
+      var startScreen = document.getElementById('start-screen');
+      if (startScreen) startScreen.classList.remove('hidden');
+      var badge = document.getElementById('test-mode-indicator');
+      if (badge) {
+        if (window.__pokkeTestMode) badge.classList.remove('hidden');
+        else badge.classList.add('hidden');
+      }
+      var devBtn = document.getElementById('btn-toggle-admin');
+      if (devBtn) {
+        if (window.__pokkeTestMode) devBtn.style.setProperty('display', 'block', 'important');
+        else devBtn.style.setProperty('display', 'none', 'important');
+      }
+      if (window.pokkeGame && window.pokkeGame.ui) {
+        window.pokkeGame.ui.updateAlbumCounter();
+      }
+    };
+    function pokkeStartGame(charId) {
+      if (typeof window.pokkeCloseAllModals === 'function') {
+        window.pokkeCloseAllModals();
+      }
+      var stageSelect = document.getElementById('stage-select');
+      var stageId = stageSelect ? stageSelect.value : 'stage_1_garage';
+      if (!window.pokkeGame) {
+        if (typeof window.initPokkeGame === 'function') {
+          window.initPokkeGame();
+        } else if (typeof initPokkeGame === 'function') {
+          initPokkeGame();
+        }
+      }
+      if (window.pokkeGame) {
+        window.pokkeGame.isTestMode = false;
+        window.pokkeGame.startStoryCampaign(charId, stageId);
+      } else {
+        alert('Cargando el motor del juego... Por favor intenta en un instante.');
+      }
+    }
+  </script>
+  <script>
+    // Lógica del Splash Screen con Cristal Giratorio y Audio Suave
+    window.pokkeDismissSplash = function() {
+      var splash = document.getElementById('title-splash-layer');
+      var card = document.getElementById('title-content-card');
+      if (splash && !splash.classList.contains('dismissed')) {
+        splash.classList.add('dismissed');
+        if (card) {
+          card.classList.remove('hidden-splash');
+          card.classList.add('title-content-card-visible');
+        }
+        if (window.pokkeGame && window.pokkeGame.audio) {
+          window.pokkeGame.audio.playMenuMusic();
+        } else if (typeof audio !== 'undefined' && audio.playMenuMusic) {
+          audio.playMenuMusic();
+        }
+      }
+    };
+
+    (function() {
+      function onAnyKeyOrPointer(e) {
+        var splash = document.getElementById('title-splash-layer');
+        if (splash && !splash.classList.contains('dismissed')) {
+          window.pokkeDismissSplash();
+        }
+      }
+      window.addEventListener('pointerdown', onAnyKeyOrPointer);
+      window.addEventListener('keydown', onAnyKeyOrPointer);
+    })();
+  </script>
+  <script src="js/balance_config.js?v=9.0"></script>
+  <script src="js/pixel_art_cache.js?v=9.0"></script>
+  <script src="js/arena_events.js?v=9.0"></script>
+  <script src="js/arena_map.js?v=9.0"></script>
+  <script src="js/squad_manager.js?v=9.0"></script>
+  <script src="js/level1_tennis.js?v=9.0"></script>
+  <script src="bundle.js?v=9.0"></script>
+</body>
+</html>
