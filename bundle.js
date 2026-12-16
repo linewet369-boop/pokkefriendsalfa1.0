@@ -3081,7 +3081,9 @@ class InputManager {
       }
       if (e.code === 'F1') {
         e.preventDefault();
-        this.adminTriggered = true;
+        if (typeof document !== 'undefined' && document.title === 'Deep Stress Test') {
+          this.adminTriggered = true;
+        }
       }
     });
 
@@ -14145,7 +14147,7 @@ class UpgradePool {
       const hasMain = validWeapons.some(c => c.targetWeapon === mainWeapon);
       const leaderStage1 = !!(mainWeapon && mainWeapon.stage === 1 && mainWeapon.level < 5);
       const compCount = validWeapons.filter(c => c.type !== 'FULLBAND_WEAPON_UPGRADE' && c.targetWeapon !== mainWeapon).length;
-      const compShareEach = compCount > 0 ? ((hasMain ? (leaderStage1 ? 0.55 : 1.15) : 2.0) / compCount) : 0;
+      const compShareEach = compCount > 0 ? ((hasMain ? (leaderStage1 ? 1.15 : 1.45) : 2.0) / compCount) : 0;
       const wepRaw = validWeapons.map(c => {
         if (c.type === 'FULLBAND_WEAPON_UPGRADE') return 3.2;
         if (c.type === 'CHAR_FINAL_EVO' || c.type === 'POKKE_FINAL_EVO') return 6.2;
@@ -25126,7 +25128,8 @@ class Game {
     }
     const titleEl = document.getElementById('title-screen');
     if (titleEl) titleEl.classList.add('hidden');
-    this.isTestMode = (this.isTestMode === true || window.__pokkeTestMode === true);
+    const _allowHarnessDev = (typeof document !== 'undefined' && document.title === 'Deep Stress Test');
+    this.isTestMode = _allowHarnessDev && (this.isTestMode === true || window.__pokkeTestMode === true);
     const devBtn = document.getElementById('btn-toggle-admin');
     if (devBtn) {
       if (this.isTestMode) {
@@ -25874,7 +25877,7 @@ class Game {
     this.lastFrameTime = currentTime;
 
     if (this.input.consumeAdmin()) {
-      if (this.isTestMode) {
+      if (this.isTestMode && typeof document !== 'undefined' && document.title === 'Deep Stress Test') {
         this.ui.adminDrawer.classList.toggle('hidden');
       }
     }
@@ -28229,13 +28232,14 @@ window.pokkePlayClicked = function() {
 };
 
 window.pokkeGoToWorlds = function(isTest = false) {
-  window.__pokkeTestMode = !!isTest;
+  const allowDev = (typeof document !== 'undefined' && document.title === 'Deep Stress Test');
+  window.__pokkeTestMode = allowDev && !!isTest;
   window._openedFromTitle = false;
   if (typeof window.pokkeCloseAllModals === 'function') {
     window.pokkeCloseAllModals();
   }
   if (window.pokkeGame) {
-    window.pokkeGame.isTestMode = !!isTest;
+    window.pokkeGame.isTestMode = window.__pokkeTestMode;
     window.pokkeGame.showWorldsSelect();
   } else {
     const tEl = document.getElementById('title-screen');
@@ -28397,7 +28401,8 @@ window.pokkeStartWorld2 = function() {
 };
 
 window.pokkeGoToCharSelect = function(isTest = false) {
-  window.__pokkeTestMode = !!isTest;
+  const allowDev = (typeof document !== 'undefined' && document.title === 'Deep Stress Test');
+  window.__pokkeTestMode = allowDev && !!isTest;
   window._openedFromTitle = false;
   if (typeof window.pokkeCloseAllModals === 'function') {
     window.pokkeCloseAllModals();

@@ -234,7 +234,7 @@
       a.id = 'btn-back-hub-top';
       a.type = 'button';
       a.textContent = isEmbedded ? '🚀 VOLVER A LOS 9 CORAZONES' : '🚀 VOLVER A LA NAVE';
-      a.style.cssText = 'position:fixed;top:14px;right:68px;z-index:9995;padding:8px 14px;background:rgba(10,12,30,0.92);color:#00f3ff;border:2px solid #00f3ff;border-radius:8px;font:700 12px "Orbitron",sans-serif;cursor:pointer;box-shadow:0 0 16px rgba(0,243,255,0.28);';
+      a.style.cssText = 'position:fixed;top:14px;left:16px;z-index:9995;padding:8px 14px;background:rgba(10,12,30,0.92);color:#00f3ff;border:2px solid #00f3ff;border-radius:8px;font:700 12px "Orbitron",sans-serif;cursor:pointer;box-shadow:0 0 16px rgba(0,243,255,0.28);';
       a.addEventListener('click', () => exitToHub(false));
       sel.appendChild(a);
     }

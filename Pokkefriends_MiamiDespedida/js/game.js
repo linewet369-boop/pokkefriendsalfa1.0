@@ -434,13 +434,7 @@
     _bindInputs() {
       window.addEventListener('keydown', (e) => {
         window.sfx.unlock();
-        if (e.code === 'F9' || e.code === 'F2') { e.preventDefault(); return; }
-        if (e.code === 'F7') {
-          e.preventDefault();
-          const px = R3D.togglePixelMode ? R3D.togglePixelMode() : false;
-          this._toast(px ? '👾 MODO HI-BIT PIXEL ART (60 FPS)' : '✨ MODO CÓMIC HD', '#00f3ff', 0, 3.4, 0);
-          return;
-        }
+        if (/^F([1-9]|1[0-2])$/.test(e.code)) { e.preventDefault(); return; }
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
         this.keys[e.code] = true;
         if (e.code === 'KeyM') window.sfx.toggleMute();
@@ -578,7 +572,7 @@
       this.state = 'SERVE'; this.freezeT = 0.15;
       if (window.randomizePadelStage) window.randomizePadelStage();
       window.sfx.playPhaseMusic(1);
-      this._toast(`🔥 ${this.player.name} (${this.player.arch.serveLbl}) · [F7] Pixel/HD`, this.player.color);
+      this._toast(`🔥 ${this.player.name} (${this.player.arch.serveLbl}) · [ESC] OPCIONES`, this.player.color);
     }
 
     _startDialogue() {
@@ -632,7 +626,7 @@
       this.state = 'SERVE'; this.freezeT = 0.15;
       if (window.randomizePadelStage) window.randomizePadelStage();
       window.sfx.playPhaseMusic(1);
-      this._toast(`🎾 ESTADIO AL AZAR · [F8] CAMBIAR · [F7] PIXEL / HD`, '#ffea00');
+      this._toast(`🎾 ¡A LA CANCHA! · [ESC / P] OPCIONES Y ESTADIO`, '#00f3ff');
     }
 
     // === PEGAR PARTE 2 JUSTO DEBAJO DE ESTA LÍNEA ===
@@ -866,20 +860,22 @@ _queueCutIn(item) { if (this.cutIn.timer <= 0) this._startCutIn(item); else this
         ov.id = 'comic-pause-overlay';
         ov.style.cssText = 'position:fixed;inset:0;background:rgba(6,9,22,0.72);backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;z-index:99995;font-family:"Orbitron",sans-serif;';
         ov.innerHTML = `
-          <div style="width:340px;background:linear-gradient(155deg,#0f172a 0%,#090d1f 100%);border:3px solid #090b10;box-shadow:8px 8px 0 #090b10,inset 0 0 0 2px #00f3ff;padding:24px;text-align:center;transform:skewX(-3deg);">
-            <div style="font-size:24px;font-weight:900;color:#ffea00;letter-spacing:2px;margin-bottom:6px;text-shadow:2px 2px 0 #090b10;">⏸ PAUSA</div>
-            <div style="font:600 13px 'Rajdhani',sans-serif;color:#94a3b8;margin-bottom:18px;">[ESC] o [P] para volver a la cancha</div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="width:356px;background:linear-gradient(155deg,#0f172a 0%,#090d1f 100%);border:3px solid #090b10;box-shadow:8px 8px 0 #090b10,inset 0 0 0 2px #00f3ff;padding:24px;text-align:center;transform:skewX(-3deg);">
+            <div style="font-size:23px;font-weight:900;color:#ffea00;letter-spacing:2px;margin-bottom:6px;text-shadow:2px 2px 0 #090b10;">⚙️ PAUSA Y OPCIONES</div>
+            <div style="font:600 13px 'Rajdhani',sans-serif;color:#94a3b8;margin-bottom:16px;">[ESC] o [P] para volver al partido</div>
+            <div style="display:flex;flex-direction:column;gap:9px;">
               <button id="pause-resume" style="padding:10px;background:#00f3ff;color:#090b10;border:2.5px solid #090b10;box-shadow:3px 3px 0 #090b10;font:900 13px 'Orbitron',sans-serif;cursor:pointer;">▶ CONTINUAR</button>
-              <button id="pause-stage" style="padding:9px;background:#1e293b;color:#f8fafc;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">🌴 CAMBIAR ESTADIO (F8)</button>
-              <button id="pause-mute" style="padding:9px;background:#1e293b;color:#f8fafc;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">🔊 SILENCIAR / SONIDO (M)</button>
+              <button id="pause-mute" style="padding:9px;background:#1e293b;color:#f8fafc;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">🔊 SONIDO Y MÚSICA (M)</button>
+              <button id="pause-stage" style="padding:9px;background:#1e293b;color:#f8fafc;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">🌴 CAMBIAR ESTADIO</button>
+              <button id="pause-pixel" style="padding:9px;background:#1e293b;color:#f8fafc;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">✨ ESTILO: CÓMIC HD / PIXEL</button>
               <button id="pause-restart" style="padding:9px;background:#7c2d12;color:#fde047;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">↺ REINICIAR PARTIDO</button>
-              <button id="pause-menu" style="padding:9px;background:#991b1b;color:#fff;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">✕ MENÚ PRINCIPAL</button>
+              <button id="pause-menu" style="padding:9px;background:#991b1b;color:#fff;border:2px solid #090b10;box-shadow:3px 3px 0 #090b10;font:800 12px 'Orbitron',sans-serif;cursor:pointer;">✕ ELEGIR PERSONAJE</button>
             </div>
           </div>`;
         document.body.appendChild(ov);
         ov.querySelector('#pause-resume').onclick = () => this.togglePause(false);
-        ov.querySelector('#pause-stage').onclick = () => { const b = document.getElementById('btn-stage-theme'); if (b) b.click(); };
+        ov.querySelector('#pause-stage').onclick = () => { if (window.cyclePadelStage) window.cyclePadelStage(); };
+        ov.querySelector('#pause-pixel').onclick = () => { if (R3D.togglePixelMode) R3D.togglePixelMode(); };
         ov.querySelector('#pause-mute').onclick = () => { const mb = document.getElementById('btn-mute'); if (mb) mb.click(); else window.sfx.toggleMute(); };
         ov.querySelector('#pause-restart').onclick = () => { this.togglePause(false); this.startQuickRematch(); };
         ov.querySelector('#pause-menu').onclick = () => {
@@ -3139,11 +3135,11 @@ _queueCutIn(item) { if (this.cutIn.timer <= 0) this._startCutIn(item); else this
       ctx.strokeStyle = sp < 0.30 ? '#ff4757' : '#2ed573'; ctx.lineWidth = 2; ctx.strokeRect(sx, ey, sw, 22);
       ctx.fillStyle = '#fff'; ctx.fillText(`ESTAMINA ${Math.round(sp * 100)}%`, sx + sw * 0.5, ey + 15);
 
-      ctx.font = '600 12px "Rajdhani", sans-serif'; ctx.fillStyle = 'rgba(203, 213, 225, 0.88)';
+      ctx.font = '600 10.5px "Rajdhani", sans-serif'; ctx.fillStyle = 'rgba(203, 213, 225, 0.90)';
       const sLbl = this._getServeAim().label;
       const tip = (this.state === 'SERVE' && this.server === 'PLAYER')
-        ? `[WASD] Moverse libre · Saque: ${sLbl} ([1/Q] IZQ · [2] CENTRO · [3/E] DER o A/D al sacar) · [ESPACIO/CLICK] Sacar · [F7] Pixel/HD`
-        : `[WASD] Correr/Apuntar · [ESPACIO/CLICK] Topspin · [C] Cortada/Víbora · [Q] Globo · [S+Golpe atrás] Contrapared · [E] Poder · [F7] Pixel/HD`;
+        ? `[WASD] Moverse · Saque: ${sLbl} ([1/Q] IZQ · [2] CENTRO · [3/E] DER) · [ESPACIO/CLICK] Sacar · [ESC] Opciones`
+        : `[WASD] Correr/Apuntar · [ESPACIO/CLICK] Topspin · [C] Cortada · [Q] Globo · [S+Golpe] Contrapared · [E] Poder · [ESC] Opciones`;
       ctx.fillText(tip, W * 0.5, H - 8);
     }
   }

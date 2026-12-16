@@ -83,10 +83,11 @@ window.ROSTER = [
 ];
 
 window.TONGAS_DATA = {
+  id: 'tongas',
   name: 'TONGAS',
   title: 'EL FUNDADOR · SIEMPRE MOTORIZADO',
-  color: '#ffea00',
-  visual: { skin: '#f0b892', hair: '#221c18', suit: '#ffca28', dark: '#1b1d26', accent: '#9b5de5' },
+  color: '#f43f5e',
+  visual: { skin: '#e2a57c', hair: '#291a12', suit: '#151b2b', dark: '#0b0f19', accent: '#f8fafc' },
   introLines: [
     '¿Bajan de la Rostremkran con esos trajes espaciales solo para perder un partido de pádel?',
     'Acá en Miami Despedida mando yo. Si quieren el fragmento, van a tener que sacármelo de la raqueta.'

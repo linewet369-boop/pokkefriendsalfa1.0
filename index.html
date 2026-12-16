@@ -153,7 +153,8 @@
 
     <!-- 0. PANTALLA INTRO / TÍTULO PRINCIPAL (ROSTREMKRAM) -->
     <div id="title-screen" class="overlay-modal title-screen-active">
-      <div class="title-hero-backdrop"></div>
+      <div class="title-hero-backdrop" aria-hidden="true"></div>
+      <canvas id="title-space-canvas" aria-hidden="true"></canvas>
 
       <!-- CAPA 1: SPLASH SCREEN CON CORAZÓN DE CRISTAL (UNIVERSO NEGRO ESTRELLADO COMPLETO) -->
       <div id="title-splash-layer" class="title-splash-layer" onclick="if(window.pokkeDismissSplash)window.pokkeDismissSplash();">
@@ -166,41 +167,90 @@
         </div>
       </div>
 
-      <!-- CAPA 2: MENÚ PRINCIPAL EVOLUCIONADO (ESTACIÓN ESTELAR ROSTREMKRAM) -->
+      <!-- CAPA 2: MENÚ PRINCIPAL CREADO DESDE CERO SOBRE LA CABINA PANORÁMICA -->
       <div id="title-content-card" class="title-content-card hidden-splash">
-        <div class="title-top-crest">
-          <span class="title-band-tag">★ POKKEFRIENDS · ÁLBUM INTERACTIVO ★</span>
-        </div>
+        <header class="title-brand-stage">
+          <div class="title-top-crest">
+            <span class="title-band-tag">✦ CAPÍTULO I · NAVE ROSTREMKRAM · 9 PLANETAS CORAZÓN ✦</span>
+          </div>
 
-        <h1 class="title-main-logo">ROSTREMKRAM</h1>
-        <div class="title-sub-brand">ODISEA ESPACIAL · 9 FRAGMENTOS</div>
-        <div class="title-lore-tagline">ATRAVESÁ EL PORTAL DE LA NAVE · CADA PLANETA ES UN JUEGO</div>
+          <h1 class="title-main-logo title-sr-clean">ROSTREMKRAM · POKKEFRIENDS</h1>
+          <div class="title-chrome-lockup" aria-hidden="true">
+            <svg class="title-chrome-svg" viewBox="0 0 920 156" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="rkChromeGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="28%" stop-color="#cfeaff"/>
+                  <stop offset="47%" stop-color="#3866a8"/>
+                  <stop offset="52%" stop-color="#191642"/>
+                  <stop offset="68%" stop-color="#ff8e53"/>
+                  <stop offset="86%" stop-color="#ff3688"/>
+                  <stop offset="100%" stop-color="#ffd580"/>
+                </linearGradient>
+                <linearGradient id="rkRimGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#e0f7ff"/>
+                  <stop offset="50%" stop-color="#7dd3fc"/>
+                  <stop offset="100%" stop-color="#ff77cc"/>
+                </linearGradient>
+                <filter id="rkChromeGlow" x="-12%" y="-25%" width="124%" height="150%">
+                  <feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#050618" flood-opacity="0.95"/>
+                  <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#00f3ff" flood-opacity="0.45"/>
+                </filter>
+              </defs>
+              <g filter="url(#rkChromeGlow)" transform="skewX(-7) translate(16, 0)">
+                <text x="460" y="106" text-anchor="middle"
+                  font-family="Orbitron, 'Arial Black', sans-serif"
+                  font-weight="900" font-size="82" letter-spacing="4"
+                  fill="url(#rkChromeGrad)" stroke="url(#rkRimGrad)" stroke-width="2.6" stroke-linejoin="round">ROSTREMKRAM</text>
+              </g>
+              <!-- Destellos estelares en los bordes cromados -->
+              <g fill="#ffffff">
+                <path d="M58 30 L61 42 L73 45 L61 48 L58 60 L55 48 L43 45 L55 42 Z" opacity="0.95"/>
+                <path d="M858 18 L861 29 L872 32 L861 35 L858 46 L855 35 L844 32 L855 29 Z" opacity="0.9"/>
+                <path d="M236 105 L238 113 L246 115 L238 117 L236 125 L234 117 L226 115 L234 113 Z" fill="#00f3ff" opacity="0.9"/>
+                <path d="M744 102 L746 110 L754 112 L746 114 L744 122 L742 114 L734 112 L742 110 Z" fill="#ff77cc" opacity="0.9"/>
+              </g>
+            </svg>
+            <div class="title-sub-brand">P O K K E F R I E N D S</div>
+          </div>
+        </header>
 
-        <!-- Franja visual de la banda en escena -->
-        <div class="title-band-strip" aria-hidden="true">
-          <span class="tbs-dot" style="--c:#ff2a85">POKE</span>
-          <span class="tbs-sep">•</span>
-          <span class="tbs-dot" style="--c:#cd6133">CÉSAR</span>
-          <span class="tbs-sep">•</span>
-          <span class="tbs-dot" style="--c:#9b5de5">FRAN</span>
-          <span class="tbs-sep">•</span>
-          <span class="tbs-dot" style="--c:#2ed573">RANDY</span>
-          <span class="tbs-sep">•</span>
-          <span class="tbs-dot" style="--c:#00d2d3">BROOK</span>
-        </div>
-
-        <!-- Menú Principal: Acción Heroica + Botones Secundarios Tácticos -->
+        <!-- Menú Principal HUD sobre consola de cabina -->
         <div class="title-menu-nav">
           <button id="btn-title-play" class="title-btn title-btn-play" onclick="if(window.pokkePlayClicked){window.pokkePlayClicked();}else if(window.pokkeGoToWorlds){window.pokkeGoToWorlds(false);}else{document.getElementById('title-screen').classList.add('hidden');document.getElementById('worlds-screen').classList.remove('hidden');}">
-            <span class="btn-glow-icon">▶</span>
-            <span class="btn-label-stack">
-              <span class="btn-label-primary">JUGAR</span>
-              <span class="btn-label-sub">MAPA ESTELAR · 9 PLANETAS CORAZÓN</span>
+            <svg class="play-crystal-bg" viewBox="0 0 360 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="crysCore" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="rgba(186,248,255,0.45)"/>
+                  <stop offset="48%" stop-color="rgba(168,85,247,0.42)"/>
+                  <stop offset="100%" stop-color="rgba(255,42,133,0.48)"/>
+                </linearGradient>
+                <linearGradient id="crysEdge" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#00f3ff"/>
+                  <stop offset="50%" stop-color="#ffffff"/>
+                  <stop offset="100%" stop-color="#ff2a85"/>
+                </linearGradient>
+              </defs>
+              <polygon points="34,6 326,6 354,50 326,94 34,94 6,50" fill="rgba(8,14,40,0.84)" stroke="url(#crysEdge)" stroke-width="3"/>
+              <polygon points="34,6 180,6 116,50 6,50" fill="rgba(255,255,255,0.22)"/>
+              <polygon points="180,6 326,6 354,50 244,50" fill="rgba(0,243,255,0.16)"/>
+              <polygon points="6,50 116,50 180,94 34,94" fill="rgba(192,132,252,0.22)"/>
+              <polygon points="244,50 354,50 326,94 180,94" fill="rgba(255,42,133,0.24)"/>
+              <polygon points="116,50 180,6 244,50 180,94" fill="url(#crysCore)"/>
+              <polyline points="34,6 116,50 34,94" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
+              <polyline points="326,6 244,50 326,94" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
+            </svg>
+            <span class="play-crystal-content">
+              <span class="btn-glow-icon">▶</span>
+              <span class="btn-label-stack">
+                <span class="btn-label-primary">JUGAR</span>
+                <span class="btn-label-sub">9 PLANETAS CORAZÓN</span>
+              </span>
             </span>
           </button>
 
           <div class="title-menu-subgrid">
-            <button id="btn-title-test-mode" class="title-btn title-btn-test" onclick="if(window.pokkeGoToWorlds){window.pokkeGoToWorlds(true);}else{document.getElementById('title-screen').classList.add('hidden');document.getElementById('worlds-screen').classList.remove('hidden');}">
+            <button id="btn-title-test-mode" class="title-btn title-btn-test" style="display:none !important" hidden aria-hidden="true" tabindex="-1" onclick="return false;">
               <span class="btn-glow-icon">🧪</span>
               <span class="btn-label-primary">MODO DEV</span>
             </button>
@@ -217,112 +267,124 @@
           </div>
         </div>
 
-        <!-- Dock secundario oculto: modo directo sin enciclopedia, álbum ni tienda de monedas -->
+        <!-- Dock secundario oculto -->
         <div class="title-secondary-row" style="display:none;" aria-hidden="true">
           <button id="btn-title-tutorial" class="title-pill-btn" onclick="if(window.pokkeOpenTutorial)window.pokkeOpenTutorial(false);">📖 GUÍA</button>
           <button id="btn-title-catalog" class="title-pill-btn" onclick="window.pokkeOpenCatalog();">🎒 ENCICLOPEDIA</button>
           <button id="btn-title-album" class="title-pill-btn" onclick="window.pokkeOpenAlbum();">🃏 ÁLBUM (<span id="title-cards-count">0</span>/38)</button>
           <button id="btn-title-talents" class="title-pill-btn title-pill-fame" onclick="window.pokkeOpenTalents();">⭐ ESTUDIO (<span id="title-fame-display">0</span> FAMA)</button>
         </div>
-
-        <!-- Ecualizador Decorativo Animado -->
-        <div class="title-eq-bars" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-        </div>
       </div>
     </div>
 
-    <!-- PANTALLA SELECTORA DE LOS 9 PLANETAS CORAZÓN (ARQUITECTURA DE CAMPAÑA) -->
+    <!-- PANTALLA SELECTORA DE LOS 9 PLANETAS CORAZÓN (PROYECTOR HOLOGRÁFICO 3D INTERACTIVO) -->
     <div id="worlds-screen" class="overlay-modal hidden">
       <div id="worlds-bridge-bg" class="worlds-bridge-bg" aria-hidden="true"></div>
       <div class="worlds-bridge-vignette" aria-hidden="true"></div>
-      <canvas id="worlds-space-canvas" aria-hidden="true"></canvas>
+      <canvas id="worlds-3d-canvas" aria-label="Proyector orbital 3D de los 9 Planetas Corazón"></canvas>
 
       <div class="worlds-header">
-        <button id="btn-back-worlds-to-title" class="btn-back-nav" onclick="if(window.pokkeGame&&window.pokkeGame.audio){window.pokkeGame.audio.playMenuMusic();}document.getElementById('worlds-screen').classList.add('hidden');document.getElementById('title-screen').classList.remove('hidden');">⬅️ MENÚ</button>
+        <button id="btn-back-worlds-to-title" class="btn-back-nav" onclick="if(window.pokkeGame&&window.pokkeGame.audio){window.pokkeGame.audio.playMenuMusic();}document.getElementById('worlds-screen').classList.add('hidden');document.getElementById('title-screen').classList.remove('hidden');">⬅️ CABINA</button>
         <div class="title-container" style="margin-bottom:0;">
-          <h1 class="game-logo" style="font-size:clamp(22px, 3vw, 34px); letter-spacing:2px;">LOS 9 PLANETAS CORAZÓN</h1>
-          <div class="tagline" style="font-size:11px; margin-top:2px;">PUENTE HOLOGRÁFICO ROSTREMKRAN · ELEGÍ TU PRÓXIMO SALTO ESPACIAL</div>
-          <div id="worlds-dev-badge" class="test-mode-badge hidden">🧪 MODO DEV ACTIVO</div>
+          <h1 class="game-logo" style="font-size:clamp(18px, 2.3vw, 27px); letter-spacing:2.4px; text-shadow:0 0 18px rgba(0,243,255,0.65);">LOS 9 PLANETAS CORAZÓN</h1>
+          <div class="tagline" style="font-size:10px; margin-top:2px; color:#bae6fd;">ARRASTRÁ O HACE CLIC EN UN PLANETA 3D PARA GIRAR LA ÓRBITA</div>
+          <div id="worlds-dev-badge" class="test-mode-badge hidden" style="display:none !important"></div>
         </div>
         <button id="btn-replay-ship-intro" class="btn-back-nav" onclick="if(window.pokkeReplayFullIntro)window.pokkeReplayFullIntro();">▶ INTRO</button>
       </div>
 
-      <div class="hearts-constellation-stage">
-        <div class="hearts-constellation-grid" id="hearts-grid">
-          <button id="heart-node-1" class="heart-world-card unlocked-world" data-world="1" onclick="if(window.pokkeStartLevel1)window.pokkeStartLevel1();">
-            <div class="heart-world-top">
-              <span class="heart-orb orb-1">♥</span>
-              <span class="heart-num-badge">TRACK 02 · CORAZÓN #1</span>
+      <div class="worlds-orbit-viewport" aria-hidden="true"></div>
+
+      <!-- CONSOLA CENTRAL DE ÓRBITA ACTIVA + CARRUSEL TÁCTIL -->
+      <div class="worlds-bottom-hud">
+        <div class="worlds-focus-console">
+          <button id="worlds-carousel-prev" class="worlds-arrow-btn" type="button" title="Planeta anterior" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.step(-1);">◀</button>
+          <div class="worlds-focus-meta">
+            <div class="worlds-focus-title-row">
+              <span id="worlds-active-sector" class="worlds-active-sector">SECTOR 01</span>
+              <span id="worlds-active-title" class="worlds-active-title">MIAMI DESPEDIDA</span>
             </div>
-            <div class="heart-world-title">MIAMI DESPEDIDA · PÁDEL 3D</div>
-            <div class="heart-world-sub">Nivel 1 · 5 Pokkefriends vs Tongas · Copa 3D</div>
-            <div class="heart-world-status status-play" id="world1-status-label">▶ JUGAR NIVEL 1</div>
-          </button>
-
-          <button id="heart-node-2" class="heart-world-card locked-world world-survivor" data-world="2" disabled onclick="if(window.pokkeStartWorld2)window.pokkeStartWorld2();">
-            <div class="heart-world-top">
-              <span class="heart-orb orb-locked" id="world2-orb">♥</span>
-              <span class="heart-num-badge">TRACK 03 · CORAZÓN #2</span>
+            <div class="worlds-footer-note" id="worlds-mission-readout">
+              <span>🛸 <strong>CORAZÓN #1 · MIAMI DESPEDIDA</strong> — Duelo 3D de Pádel Cósmico contra Tongas para desbloquear <strong>Ruta Concretada</strong>.</span>
             </div>
-            <div class="heart-world-title">RUTA CONCRETADA</div>
-            <div class="heart-world-sub">Nivel 2 · Supervivencia GBA · Coloso</div>
-            <div class="heart-world-status status-locked" id="world2-status-label">🔒 GANA NIVEL 1 PARA DESBLOQUEAR</div>
-          </button>
-
-          <button id="heart-node-3" class="heart-world-card locked-world" data-world="3" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 04 · CORAZÓN #3</span></div>
-            <div class="heart-world-title">DANCING IN THE LIGHTS</div>
-            <div class="heart-world-sub">Nebulosa Luminosa · Próximo Juego</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
-
-          <button id="heart-node-4" class="heart-world-card locked-world" data-world="4" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 05 · CORAZÓN #4</span></div>
-            <div class="heart-world-title">DESPERTAR SIN MÍ</div>
-            <div class="heart-world-sub">Núcleo de Sombras · Próximo Juego</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
-
-          <button id="heart-node-5" class="heart-world-card locked-world" data-world="5" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 06 · CORAZÓN #5</span></div>
-            <div class="heart-world-title">EL FIN SERÁ</div>
-            <div class="heart-world-sub">Duelo vs Serafín · Próximo Juego</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
-
-          <button id="heart-node-6" class="heart-world-card locked-world" data-world="6" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 07 · CORAZÓN #6</span></div>
-            <div class="heart-world-title">CONSTELACIÓN TEATRAL</div>
-            <div class="heart-world-sub">Teatro Flotante · Próximo Juego</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
-
-          <button id="heart-node-7" class="heart-world-card locked-world" data-world="7" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 08 · CORAZÓN #7</span></div>
-            <div class="heart-world-title">CAMALEÓN SIN COLOR</div>
-            <div class="heart-world-sub">Mundo Monocromo · Próximo Juego</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
-
-          <button id="heart-node-8" class="heart-world-card locked-world" data-world="8" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 09 · CORAZÓN #8</span></div>
-            <div class="heart-world-title">RITUAL EN LLAMAS</div>
-            <div class="heart-world-sub">Volcán Sagrado · Próximo Juego</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
-
-          <button id="heart-node-9" class="heart-world-card locked-world" data-world="9" disabled>
-            <div class="heart-world-top"><span class="heart-orb orb-locked">♥</span><span class="heart-num-badge">TRACK 10 · CORAZÓN #9</span></div>
-            <div class="heart-world-title">HELP ME</div>
-            <div class="heart-world-sub">Corazón Rostremkran · Desenlace Final</div>
-            <div class="heart-world-status status-locked">🔒 PRÓXIMAMENTE</div>
-          </button>
+          </div>
+          <button id="btn-worlds-launch" class="worlds-launch-btn" type="button" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.launchActive();">▶ DESPEGAR</button>
+          <button id="worlds-carousel-next" class="worlds-arrow-btn" type="button" title="Siguiente planeta" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.step(1);">▶</button>
         </div>
-      </div>
 
-      <div class="worlds-footer-note">
-        <span>🚀 <strong>Corazón #1</strong>: Miami Despedida (Pádel 3D vs Tongas) · <strong>Corazón #2</strong>: Ruta Concretada (se desbloquea al vencer el Nivel 1)</span>
+        <!-- TIRA INFERIOR COMPACTA (PRESERVA IDS OFICIALES #heart-node-1..9 Y ESTADO #1/#2) -->
+        <div class="hearts-constellation-stage">
+          <div class="hearts-constellation-grid worlds-strip-dock" id="hearts-grid">
+            <button id="heart-node-1" class="heart-world-card orb-pos-1 unlocked-world is-selected" data-world="1" data-lore="Sector 01 · Miami Despedida — Duelo 3D de Pádel Cósmico contra Tongas" onclick="if(window.pokkeStartLevel1)window.pokkeStartLevel1();">
+              <div class="heart-world-top">
+                <span class="heart-orb orb-1" aria-hidden="true">♦</span>
+                <span class="heart-num-badge">01</span>
+              </div>
+              <div class="heart-world-title">MIAMI</div>
+              <div class="heart-world-sub">Pádel 3D</div>
+              <div class="heart-world-status status-play" id="world1-status-label">▶ JUGAR</div>
+            </button>
+
+            <button id="heart-node-2" class="heart-world-card orb-pos-2 locked-world world-survivor" data-world="2" data-lore="Sector 02 · Ruta Concretada — Supervivencia GBA frente al Coloso" disabled onclick="if(window.pokkeStartWorld2)window.pokkeStartWorld2();">
+              <div class="heart-world-top">
+                <span class="heart-orb orb-locked" id="world2-orb" aria-hidden="true">♦</span>
+                <span class="heart-num-badge">02</span>
+              </div>
+              <div class="heart-world-title">RUTA CONCR.</div>
+              <div class="heart-world-sub">Survivor GBA</div>
+              <div class="heart-world-status status-locked" id="world2-status-label">🔒 #1</div>
+            </button>
+
+            <button id="heart-node-3" class="heart-world-card orb-pos-3 locked-world" data-world="3" data-lore="Sector 03 · Dancing in the Lights — Próximo juego en desarrollo" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(3);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">03</span></div>
+              <div class="heart-world-title">DANCING LIGHTS</div>
+              <div class="heart-world-sub">Nebulosa</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+
+            <button id="heart-node-4" class="heart-world-card orb-pos-4 locked-world" data-world="4" data-lore="Sector 04 · Despertar sin mí — Próximo juego en desarrollo" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(4);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">04</span></div>
+              <div class="heart-world-title">DESPERTAR</div>
+              <div class="heart-world-sub">Sombras</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+
+            <button id="heart-node-5" class="heart-world-card orb-pos-5 locked-world" data-world="5" data-lore="Sector 05 · El Fin Será — Próximo juego en desarrollo" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(5);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">05</span></div>
+              <div class="heart-world-title">EL FIN SERÁ</div>
+              <div class="heart-world-sub">Serafín</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+
+            <button id="heart-node-6" class="heart-world-card orb-pos-6 locked-world" data-world="6" data-lore="Sector 06 · Constelación Teatral — Próximo juego en desarrollo" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(6);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">06</span></div>
+              <div class="heart-world-title">CONSTELACIÓN</div>
+              <div class="heart-world-sub">Teatro</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+
+            <button id="heart-node-7" class="heart-world-card orb-pos-7 locked-world" data-world="7" data-lore="Sector 07 · Camaleón sin Color — Próximo juego en desarrollo" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(7);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">07</span></div>
+              <div class="heart-world-title">CAMALEÓN</div>
+              <div class="heart-world-sub">Monocromo</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+
+            <button id="heart-node-8" class="heart-world-card orb-pos-8 locked-world" data-world="8" data-lore="Sector 08 · Ritual en Llamas — Próximo juego en desarrollo" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(8);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">08</span></div>
+              <div class="heart-world-title">RITUAL LLAMAS</div>
+              <div class="heart-world-sub">Volcán</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+
+            <button id="heart-node-9" class="heart-world-card orb-pos-9 locked-world" data-world="9" data-lore="Sector 09 · Help Me — Desenlace Final de Rostremkram" onclick="if(window.PokkeWorlds3D)window.PokkeWorlds3D.select(9);">
+              <div class="heart-world-top"><span class="heart-orb orb-locked" aria-hidden="true">♦</span><span class="heart-num-badge">09</span></div>
+              <div class="heart-world-title">HELP ME</div>
+              <div class="heart-world-sub">Final</div>
+              <div class="heart-world-status status-locked">🔒 SELLADO</div>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -514,7 +576,6 @@
             <div class="ctrl-row"><kbd>ESPACIO</kbd> <span>Habilidad Definitiva / Despertar Sónico</span></div>
             <div class="ctrl-row"><kbd>ESC</kbd> / <kbd>P</kbd> <span>Pausar partida e inventario</span></div>
             <div class="ctrl-row"><kbd>M</kbd> <span>Silenciar / Activar Música y Audio (Mute)</span></div>
-            <div class="ctrl-row"><kbd>F1</kbd> / <kbd>🛠️ DEV</kbd> <span>Consola de desarrollador / Spawn</span></div>
           </div>
         </div>
 
@@ -573,8 +634,8 @@
       </div>
     </div>
 
-    <!-- BOTÓN TOGGLE ADMIN / DEV -->
-    <button id="btn-toggle-admin" class="admin-toggle-btn" title="Panel de Administrador / Debug (F1)">🛠️ DEV</button>
+    <!-- BOTÓN TOGGLE ADMIN / DEV (oculto para jugadores; disponible solo en test interno) -->
+    <button id="btn-toggle-admin" class="admin-toggle-btn hidden" style="display:none !important" hidden title="Debug">🛠️ DEV</button>
 
     <!-- TELEMETRÍA DPS MILIMÉTRICA FLOTANTE (MODO DEV) -->
     <div id="dev-dps-hud" class="dev-dps-hud hidden"></div>

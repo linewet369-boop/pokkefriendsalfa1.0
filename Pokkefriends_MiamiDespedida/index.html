@@ -33,6 +33,8 @@
         <p class="hint-bottom">Perspectiva 3D detrás del jugador · Rebotes reales en cristal · Duelo 1v1 contra Tongas</p>
       </div>
     </div>
+    <style>#screen-select:not(.hidden) ~ #btn-hud-options{display:none !important;}</style>
+    <button id="btn-hud-options" title="Pausa y Opciones (ESC)" onclick="if(window.game&&window.game.togglePause&&window.game.state!=='SELECT')window.game.togglePause();" style="position:fixed;top:12px;right:58px;z-index:45;width:36px;height:36px;border-radius:10px;border:2px solid rgba(0,243,255,0.55);background:rgba(10,14,32,0.85);color:#e2e8f0;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;">⚙️</button>
 
     <!-- 2. DIÁLOGO CON RETRATO ANIME -->
     <div id="dialogue-box" class="dialogue-box hidden">

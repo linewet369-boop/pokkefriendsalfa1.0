@@ -398,26 +398,20 @@
     drawAO(-hw, -wz, -hw + 0.65, -wz, -hw + 0.65, wz, -hw, wz, 'rgba(3, 8, 22, 0.16)');
     drawAO(hw - 0.65, -wz, hw, -wz, hw, wz, hw - 0.65, wz, 'rgba(3, 8, 22, 0.16)');
 
-    // 2) Brillo especular de reflectores + tinte dinámico de poder sobre el césped
-    const g = window.game;
-    const cCenter = P(0, 0, -2.0);
-    if (cCenter) {
-      ctx.globalCompositeOperation = 'lighter';
-      const rSheen = Math.max(90, (cCenter.scale / 54) * 380);
-      const sg = ctx.createRadialGradient(cCenter.x, cCenter.y, rSheen * 0.08, cCenter.x, cCenter.y, rSheen);
-      let tintRgb = '125,211,252', tintA = 0.075;
-      if (g && g.ultiAtmo && g.ultiAtmo.t > 0) {
-        const k = g.ultiAtmo.kind;
-        tintRgb = k === 'poke' ? '255,119,204' : k === 'cesar' ? '239,68,68' : k === 'fran' ? '192,132,252' : k === 'randy' ? '46,213,115' : '0,229,255';
-        tintA = Math.min(0.18, 0.09 + g.ultiAtmo.t * 0.06);
-      } else if (g && g.spinetianoTintT > 0) { tintRgb = '192,132,252'; tintA = 0.14; }
-      else if (g && g.panaderoTintT > 0) { tintRgb = '245,158,11'; tintA = 0.13; }
-      else if (g && g.blackoutT > 0.2) { tintRgb = '168,85,247'; tintA = 0.11; }
-      sg.addColorStop(0, `rgba(${tintRgb},${tintA.toFixed(3)})`);
-      sg.addColorStop(0.65, `rgba(${tintRgb},${(tintA * 0.35).toFixed(3)})`);
-      sg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = sg;
-      ctx.beginPath(); ctx.ellipse(cCenter.x, cCenter.y, rSheen * 1.45, rSheen * 0.56, 0, 0, Math.PI * 2); ctx.fill();
+    // 2) Pinzas y juntas metálicas arquitectónicas en el blindex (realismo limpio de cancha Pro!)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx.lineWidth = 1.4 * lwS;
+    for (const gx of [-hw * 0.5, 0, hw * 0.5]) {
+      const gb = P(gx, 0, -wz), gt = P(gx, gh, -wz);
+      if (gb && gt) { ctx.beginPath(); ctx.moveTo(gb.x, gb.y); ctx.lineTo(gt.x, gt.y); ctx.stroke(); }
+      for (const clampY of [0.35, gh - 0.35]) {
+        const cp = P(gx, clampY, -wz);
+        if (cp) {
+          const cw = Math.max(3, (cp.scale / 54) * 7.5);
+          ctx.fillStyle = '#334155'; ctx.fillRect(cp.x - cw * 0.6, cp.y - cw * 0.35, cw * 1.2, cw * 0.7);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillRect(cp.x - cw * 0.35, cp.y - cw * 0.16, cw * 0.7, cw * 0.32);
+        }
+      }
     }
 
     // 3) Reflejos arquitectónicos diagonales sutiles en el blindex trasero y laterales
@@ -877,12 +871,6 @@
         FX.impactScreenY = Math.max(0.15, Math.min(0.85, p.y / H));
       }
     }
-    FX.bursts.push({
-      x: wx, y: wy, z: wz,
-      col: col || '#ffea00',
-      life: 0.34,
-      maxLife: 0.34
-    });
   }
 
   function drawStar(ctx, x, y, r, col) {
@@ -905,27 +893,15 @@
     const { g, player, boss, ball } = getRefs();
     if (!g) return;
 
-    // 1. Detectar teletransporte instantáneo (Shift del jugador o Blink de Tongas)
     if (player) {
-      if (FX.prevPlayer) {
-        const dp = Math.hypot(player.x - FX.prevPlayer.x, player.z - FX.prevPlayer.z);
-        if (dp > 2.35 && dp < 18) {
-          const pCol = player.color || '#00f3ff';
-          spawnTeleportRift(FX.prevPlayer.x, 1.0, FX.prevPlayer.z, pCol, false);
-          spawnTeleportRift(player.x, 1.0, player.z, pCol, false);
-        }
-      }
-      FX.prevPlayer = { x: player.x, z: player.z };
-
-      // Detectar impacto de poder / finisher del jugador
       const pf = player.contactFlash || 0;
       if (pf > 0.12 && FX.prevFlashP <= 0.12 && ball) {
         const isBig = !!(ball.element || ball.isFinisher || ball.isGlassBreaker || player.finisherReady);
         if (isBig) {
           const ek = ball.element || CHAR_DEFAULT_ELEM[player.id] || 'fairy';
           const meta = ELEM_META[ek] || ELEM_META.fairy;
-          spawnParticles(ball.x, ball.y, ball.z, ek, 20, 7.2);
-          triggerImpactFrame(ball.x, ball.y, ball.z, meta.col, renderer, W, H, ball.isFinisher ? 0.085 : 0.055);
+          spawnParticles(ball.x, ball.y, ball.z, ek, 18, 7.0);
+          triggerImpactFrame(ball.x, ball.y, ball.z, meta.col, renderer, W, H, 0.05);
         }
       }
       FX.prevFlashP = pf;
@@ -933,28 +909,18 @@
 
     if (boss) {
       const dark = isTongasEclipse(boss);
-      if (FX.prevBoss) {
-        const db = Math.hypot(boss.x - FX.prevBoss.x, boss.z - FX.prevBoss.z);
-        if (db > 2.35 && db < 18) {
-          spawnTeleportRift(FX.prevBoss.x, 1.05, FX.prevBoss.z, dark ? '#f43f5e' : '#a855f7', dark);
-          spawnTeleportRift(boss.x, 1.05, boss.z, dark ? '#f43f5e' : '#a855f7', dark);
-        }
-      }
-      FX.prevBoss = { x: boss.x, z: boss.z };
-
       const bf = boss.contactFlash || 0;
       if (bf > 0.12 && FX.prevFlashB <= 0.12 && ball) {
         const isBig = !!(ball.element || ball.isGlassBreaker || ball.isFinisher || dark);
         if (isBig) {
           const ek = dark ? 'eclipse' : (ball.element || 'fighting');
           const meta = ELEM_META[ek] || ELEM_META.eclipse;
-          spawnParticles(ball.x, ball.y, ball.z, ek, dark ? 22 : 16, 7.5);
-          triggerImpactFrame(ball.x, ball.y, ball.z, meta.col, renderer, W, H, dark ? 0.075 : 0.05);
+          spawnParticles(ball.x, ball.y, ball.z, ek, dark ? 20 : 14, 7.2);
+          triggerImpactFrame(ball.x, ball.y, ball.z, meta.col, renderer, W, H, 0.05);
         }
       }
       FX.prevFlashB = bf;
 
-      // Viñeta ambiental de Modo Eclipse
       const targetEclipse = dark ? 1 : 0;
       FX.eclipseFade += (targetEclipse - FX.eclipseFade) * Math.min(1, dt * 4);
     }
@@ -1139,57 +1105,6 @@
       ctx.restore();
     }
 
-    // E) Líneas cinéticas anime en bordes de pantalla durante poder vivo o carga máxima
-    const ballPowered = !!(ball && !ball.held && (ball.element || ball.isFinisher || ball.isGlassBreaker));
-    const maxCharge = !!(player && (player.charge || 0) >= 0.78);
-    if (ballPowered || maxCharge) {
-      const focusP = ballPowered ? proj(ball.x, ball.y, ball.z) : (player ? proj(player.x, 1.2, player.z) : null);
-      const fx = focusP ? focusP.x : W * 0.5;
-      const fy = focusP ? focusP.y : H * 0.5;
-      const speedCol = ballPowered ? ((ELEM_META[ball.element] && ELEM_META[ball.element].col) || ball.color || '#ffea00') : '#ffea00';
-      const maxD = Math.hypot(W, H) * 0.85;
-      const count = ballPowered ? 24 : 14;
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < count; i++) {
-        const ang = (Math.PI * 2 * i) / count + Math.sin(time * 18 + i) * 0.03;
-        const rStart = maxD * (0.44 + ((i * 19 + Math.floor(time * 28)) % 17) * 0.018);
-        ctx.strokeStyle = i % 3 === 0 ? '#ffffff' : speedCol;
-        ctx.globalAlpha = ballPowered ? 0.24 : 0.16;
-        ctx.lineWidth = i % 3 === 0 ? 2.2 : 1.4;
-        ctx.beginPath();
-        ctx.moveTo(fx + Math.cos(ang) * rStart, fy + Math.sin(ang) * rStart);
-        ctx.lineTo(fx + Math.cos(ang) * maxD, fy + Math.sin(ang) * maxD);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // F) IMPACT FRAME ANIME (golpe de alto contraste de ~50ms en remates/poderes!)
-    if (FX.impactFrameT > 0) {
-      const a = Math.min(1, FX.impactFrameT / 0.07);
-      const cx = W * FX.impactScreenX, cy = H * FX.impactScreenY;
-      ctx.save();
-      // Flash tenue de color del poder + líneas radiales manga en blanco y negro
-      ctx.fillStyle = FX.impactCol;
-      ctx.globalAlpha = a * 0.16;
-      ctx.fillRect(0, 0, W, H);
-
-      const maxR = Math.hypot(W, H) * 0.8;
-      for (let i = 0; i < 18; i++) {
-        const ang = (Math.PI * 2 * i) / 18;
-        ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : '#090b10';
-        ctx.globalAlpha = a * 0.72;
-        ctx.lineWidth = i % 2 === 0 ? 3.2 : 2.2;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(ang) * 75, cy + Math.sin(ang) * 75);
-        ctx.lineTo(cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
     // G) Franjas cinematográficas Letterbox suaves en Cut-Ins y Finishers
     if (FX.letterbox > 0.02) {
       const barH = Math.round(H * 0.068 * FX.letterbox);
@@ -1227,19 +1142,6 @@
     const iv = setInterval(() => { if (hookVfx()) clearInterval(iv); }, 120);
     setTimeout(() => clearInterval(iv), 6000);
   }
-
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'F10') {
-      e.preventDefault();
-      vfxEnabled = !vfxEnabled;
-      if (window.game && window.game._rawToast) {
-        window.game._rawToast(
-          vfxEnabled ? '✨ FX ANIME DE PODERES + FISURAS: ON' : '⚙️ FX ANIME DE PODERES: OFF',
-          '#ffea00', 0, 3.2, 0
-        );
-      }
-    }
-  });
 
   window.PowerAnimeVFX = {
     spawnTeleportRift,

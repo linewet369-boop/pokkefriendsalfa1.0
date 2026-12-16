@@ -59,6 +59,15 @@
     const oldBtn = document.getElementById('btn-stage-theme');
     if (oldBtn) oldBtn.remove();
     window.PADEL_STAGE_THEME = 'miami';
+    window.cyclePadelStage = function () {
+      const idx = THEMES.indexOf(window.PADEL_STAGE_THEME);
+      window.PADEL_STAGE_THEME = THEMES[(idx + 1) % THEMES.length];
+      if (window.game && window.game._toast) {
+        window.game._toast(THEME_LABELS[window.PADEL_STAGE_THEME] || '🏟️ ESTADIO CAMBIADO', '#00f3ff');
+      }
+      const stBtn = document.getElementById('pause-stage');
+      if (stBtn) stBtn.textContent = THEME_LABELS[window.PADEL_STAGE_THEME] || '🌴 CAMBIAR ESTADIO';
+    };
   }
 
   function cycleTheme(btn) {
@@ -531,8 +540,7 @@
       }
 
       // Haces volumétricos cálidos/fríos desde las torres y motas flotantes bajo reflectores
-      const g = window.game;
-      const beamAlpha = isStorm ? 0.055 : (th === THEMES.street ? 0.068 : 0.082);
+      const beamAlpha = isStorm ? 0.055 : (theme === 'street' ? 0.068 : 0.082);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const side of [-1, 1]) {
@@ -541,7 +549,7 @@
         const tint = (g && g.spinetianoTintT > 0) ? '192,132,252'
                    : (g && g.panaderoTintT > 0) ? '245,158,11'
                    : (g && g.blackoutT > 0.2)   ? '168,85,247'
-                   : (th === THEMES.street ? '251,191,36' : '125,211,252');
+                   : (theme === 'street' ? '251,191,36' : '125,211,252');
         beamG.addColorStop(0, `rgba(${tint},${(beamAlpha * 1.45).toFixed(3)})`);
         beamG.addColorStop(0.55, `rgba(${tint},${beamAlpha.toFixed(3)})`);
         beamG.addColorStop(1, `rgba(${tint},0)`);

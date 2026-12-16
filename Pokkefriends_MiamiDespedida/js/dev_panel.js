@@ -134,14 +134,10 @@
   }, true);
 
   // =========================================================================
-  // 1) BLOQUEO DE F-KEYS SUELTAS (SOLO [F2] DEV Y [T] TUTORIAL)
+  // 1) BLOQUEO COMPLETO DE TECLAS DEV (VERSIÓN JUGADOR / ZIP PÚBLICA)
   // =========================================================================
-  const BLOCKED_FKEYS = new Set(['F3', 'F4', 'F6', 'F11']); // F7 Pixel/HD, F8 Estadios y F9 Modo Dev libres
+  const BLOCKED_FKEYS = new Set(['F1', 'F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11']);
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F2' || e.code === 'F9') {
-      e.preventDefault(); e.stopImmediatePropagation();
-      return;
-    }
     if (e.code === 'KeyT' && !e.repeat) {
       const tag = (e.target && e.target.tagName) || '';
       if (tag !== 'INPUT' && tag !== 'TEXTAREA') toggleTutorial();
@@ -570,9 +566,9 @@
             <div style="color:#fde047;font-weight:800;font-size:13px;">S + GOLPE (Fondo)</div>
             <div style="font-size:13px;color:#cbd5e1;margin-top:2px;"><b>Contrapared:</b> si la bola te pasa pegado al blindex, girás y la reventás contra tu cristal.</div>
           </div>
-          <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(244,63,94,0.35);border-radius:10px;padding:10px 12px;">
-            <div style="color:#fb7185;font-weight:800;font-size:13px;">[F8] Estadios · [F7] Pixel/HD</div>
-            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">Cambiá de estadio en vivo (Miami / Callejera / Cósmico) o alterná modo visual.</div>
+          <div style="background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.35);border-radius:10px;padding:10px 12px;">
+            <div style="color:#38bdf8;font-weight:800;font-size:13px;">[ESC / P] Opciones y Estadios</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">Cambiá de estadio (Miami / Callejera / Cósmico), sonido o estilo gráfico HD/Pixel.</div>
           </div>
         </div>
 
@@ -672,153 +668,8 @@
   }
 
   function buildPanel() {
-    if (panelEl) return panelEl;
-    const el = document.createElement('div');
-    el.id = 'miami-dev-panel';
-    el.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:414px;max-width:94vw;max-height:90vh;overflow-y:auto;background:rgba(8,12,26,0.96);border:1px solid rgba(56,189,248,0.55);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,0.78);color:#e2e8f0;font-family:"Rajdhani",system-ui,sans-serif;padding:16px 18px;z-index:99999;display:none;backdrop-filter:blur(10px);';
-
-    el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:8px;">
-        <div>
-          <div style="font-size:15px;font-weight:800;letter-spacing:1.2px;color:#38bdf8;">MIAMI DESPEDIDA · DEV & ESTUDIO</div>
-          <div style="font-size:11px;color:#94a3b8;">[F2] Dev · [T] Tutorial · [S+Click] Contrapared</div>
-        </div>
-        <button id="dev-close" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:3px 9px;cursor:pointer;font-weight:700;">✕</button>
-      </div>
-      <div id="dev-toggles" style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px;"></div>
-
-      <div style="margin-bottom:10px;background:rgba(15,23,42,0.75);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);">
-        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:4px;">
-          <span>Ritmo de Peloteo (se guarda solo)</span>
-          <span id="dev-tempo-val" style="color:#fde047;">${CFG.tempo.toFixed(2)}x</span>
-        </div>
-        <input id="dev-tempo" type="range" min="0.60" max="1.15" step="0.01" value="${CFG.tempo}" style="width:100%;accent-color:#38bdf8;cursor:pointer;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;">
-          <span>Barra Espaciadora → Poder:</span>
-          <select id="dev-space-bind" style="background:#0f172a;color:#fde047;border:1px solid #334155;border-radius:5px;padding:2px 6px;font-weight:700;">
-            <option value="auto">Auto (C / E)</option><option value="KeyC">Tecla C</option>
-            <option value="KeyE">Tecla E</option><option value="KeyF">Tecla F</option><option value="off">Desactivado</option>
-          </select>
-        </div>
-      </div>
-
-      <div style="background:rgba(15,23,42,0.85);padding:10px;border-radius:9px;border:1px solid rgba(244,63,94,0.35);margin-bottom:10px;">
-        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#fb7185;margin-bottom:4px;">
-          <span>CLÍMAX miami_despedida.mp3 (arranca en):</span>
-          <span id="dev-climax-sec-val" style="color:#fde047;">${fmtSec(CFG.climaxStartSec)}</span>
-        </div>
-        <input id="dev-climax-sec" type="range" min="0" max="200" step="1" value="${CFG.climaxStartSec}" style="width:100%;accent-color:#f43f5e;cursor:pointer;margin-bottom:7px;">
-        <div style="display:flex;gap:7px;margin-bottom:6px;">
-          <button id="dev-inst-btn" style="flex:1;background:#0369a1;color:#fff;border:none;border-radius:6px;padding:6px;font-weight:800;cursor:pointer;font-size:11.5px;">▶ miami_inst</button>
-          <button id="dev-climax-btn" style="flex:1;background:#be123c;color:#fff;border:none;border-radius:6px;padding:6px;font-weight:800;cursor:pointer;font-size:11.5px;">▶ Clímax (11)</button>
-          <button id="dev-mute-btn" style="background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:6px 9px;font-weight:800;cursor:pointer;font-size:11.5px;">■ Stop</button>
-        </div>
-        <div style="font-size:11px;color:#94a3b8;background:rgba(2,6,23,0.7);padding:5px 7px;border-radius:5px;">
-          <strong style="color:#cbd5e1;">Música:</strong> <span id="dev-climax-st">${MUS.status}</span>
-        </div>
-      </div>
-
-      <div style="background:rgba(15,23,42,0.85);padding:10px;border-radius:9px;border:1px solid rgba(56,189,248,0.25);margin-bottom:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span style="font-size:12px;font-weight:800;color:#fde047;">VISOR RÁPIDO</span>
-          <span style="font-size:11px;color:#38bdf8;font-weight:700;">Motor 2.5D Cómic 60 FPS</span>
-        </div>
-        <div style="display:flex;gap:6px;margin-bottom:6px;">
-          <select id="st-char" style="flex:1;background:#090f20;color:#fff;border:1px solid #334155;border-radius:5px;padding:4px;font-weight:700;">
-            <option value="poke">Poké</option><option value="tongas">Tongas</option>
-            <option value="cesar">César</option><option value="fran">Fran</option>
-            <option value="randy">Randy</option><option value="brock">Brock</option>
-          </select>
-          <select id="st-state" style="flex:1;background:#090f20;color:#fff;border:1px solid #334155;border-radius:5px;padding:4px;font-weight:700;">
-            <option value="idle0">Guardia</option>
-            <option value="fwd_2">Zancada Adelante</option>
-            <option value="shufR_2">Lateral Derecha</option>
-            <option value="prep_fh">Carga Drive</option>
-            <option value="prep_bh">Carga Revés</option>
-            <option value="fh_2">Golpe Drive</option>
-            <option value="bh_2">Golpe Revés</option>
-            <option value="smash_windup">Salto (Arco)</option>
-            <option value="smash_strike">Salto (Tijera)</option>
-            <option value="cp_turn">Contrapared Giro</option>
-          </select>
-          <button id="st-view" style="background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:5px;padding:4px 8px;font-weight:700;cursor:pointer;">Espalda</button>
-        </div>
-        <canvas id="st-preview" width="320" height="162" style="width:100%;border-radius:6px;border:1px solid rgba(255,255,255,0.1);display:block;margin-bottom:6px;image-rendering:pixelated;"></canvas>
-        <div style="display:flex;gap:7px;">
-          <button id="st-export" style="flex:2;background:#0284c7;color:#fff;border:none;border-radius:6px;padding:7px;font-weight:800;cursor:pointer;font-size:12px;">⬇ Exportar PNG (8×2)</button>
-          <button id="dev-tut-btn" style="flex:1;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:6px;padding:7px;font-weight:800;cursor:pointer;font-size:12px;">Tutorial</button>
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(el);
-    panelEl = el;
-    statusEl = el.querySelector('#dev-climax-st');
-    previewCanvas = el.querySelector('#st-preview');
-
-    const toggleDefs = [
-      ['silenceCourtText', 'Sin Letras Cancha'],
-      ['powerShowcase',    'Slow-Mo Poderes'],
-      ['sprites',          'Sprites 3D→Pixel'],
-      ['auras',            'Auras Sutiles'],
-      ['eclipseTongas',    'Tongas Eclipse'],
-      ['stageHD',          'Estadio Miami HD'],
-      ['vfx',              'FX Poderes'],
-      ['audioPadel',       'Audio Pádel']
-    ];
-    const wrap = el.querySelector('#dev-toggles');
-    toggleDefs.forEach(([key, label]) => {
-      const btn = document.createElement('button');
-      const paint = () => {
-        const on = !!CFG[key];
-        btn.style.cssText = 'padding:7px 8px;border-radius:7px;cursor:pointer;font-weight:700;font-size:11.5px;text-align:left;display:flex;justify-content:space-between;align-items:center;'
-          + (on ? 'background:rgba(14,116,144,0.42);border:1px solid #38bdf8;color:#f8fafc;' : 'background:rgba(15,23,42,0.85);border:1px solid #334155;color:#64748b;');
-        btn.innerHTML = `<span>${label}</span><span style="color:${on ? '#4ade80' : '#ef4444'};">${on ? 'ON' : 'OFF'}</span>`;
-      };
-      btn.onclick = () => { CFG[key] = !CFG[key]; paint(); applyConfig(); drawStudioPreview(); };
-      paint(); wrap.appendChild(btn);
-    });
-
-    el.querySelector('#dev-tempo').oninput = (e) => {
-      CFG.tempo = parseFloat(e.target.value);
-      el.querySelector('#dev-tempo-val').textContent = `${CFG.tempo.toFixed(2)}x`;
-      try { localStorage.setItem(TEMPO_KEY, CFG.tempo.toFixed(2)); } catch (_) {}
-      applyConfig();
-    };
-    el.querySelector('#dev-space-bind').onchange = (e) => { CFG.spacePowerBind = e.target.value; applyConfig(); };
-
-    el.querySelector('#dev-climax-sec').oninput = (e) => {
-      CFG.climaxStartSec = parseInt(e.target.value, 10) || 0;
-      el.querySelector('#dev-climax-sec-val').textContent = fmtSec(CFG.climaxStartSec);
-      try { localStorage.setItem(CLIMAX_SEC_KEY, String(CFG.climaxStartSec)); } catch (_) {}
-    };
-    el.querySelector('#dev-inst-btn').onclick = () => {
-      MUS.unlocked = true; MUS.mode = 'idle';
-      playTrack('inst', ['miami_inst.mp3', 'Miami_Inst.mp3'], 0);
-    };
-    el.querySelector('#dev-climax-btn').onclick = () => {
-      MUS.unlocked = true; MUS.mode = 'idle';
-      playTrack('climax', ['miami_despedida.mp3', 'Miami_Despedida.mp3'], CFG.climaxStartSec);
-    };
-    el.querySelector('#dev-mute-btn').onclick = () => {
-      playSeqId++;
-      if (MUS.activeAudio) { stopPreviousDirectorAudio(MUS.activeAudio); MUS.activeAudio = null; }
-      silenceAllOtherMusic(null);
-      MUS.mode = 'muted';
-      MUS.status = 'Silenciado manualmente';
-      refreshStatus();
-    };
-
-    el.querySelector('#st-char').onchange = (e) => { studioChar = e.target.value; drawStudioPreview(); };
-    el.querySelector('#st-state').onchange = (e) => { studioState = e.target.value; drawStudioPreview(); };
-    const vBtn = el.querySelector('#st-view');
-    vBtn.onclick = () => { studioBack = !studioBack; vBtn.textContent = studioBack ? 'Espalda' : 'Frente'; drawStudioPreview(); };
-    el.querySelector('#st-export').onclick = () => {
-      if (window.PadelSprites2D) window.PadelSprites2D.exportSpritesheetPNG(studioChar, studioBack, CFG.eclipseTongas && studioChar === 'tongas');
-    };
-    el.querySelector('#dev-close').onclick = () => togglePanel(false);
-    el.querySelector('#dev-tut-btn').onclick = () => { togglePanel(false); toggleTutorial(true); };
-    return el;
+    // Bloqueado en versión pública / ZIP: sin consola DEV accesible para jugadores
+    return null;
   }
 
   function togglePanel() { /* Modo Dev desactivado para versión limpia */ }
