@@ -138,7 +138,7 @@
   // =========================================================================
   const BLOCKED_FKEYS = new Set(['F3', 'F4', 'F6', 'F11']); // F7 Pixel/HD, F8 Estadios y F9 Modo Dev libres
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'F2') {
+    if (e.code === 'F2' || e.code === 'F9') {
       e.preventDefault(); e.stopImmediatePropagation();
       return;
     }
@@ -171,22 +171,13 @@
     return false;
   }
 
-  function spawnCourtFxBurst(x, y, str) {
-    const now = performance.now();
-    if (now - lastBurstMs < 110) return;
-    lastBurstMs = now;
-    const col = /CONTRA|MAX|POWER|PERFECT|FINISHER|SMASH/i.test(str) ? '#fde047'
-              : /CARAMELO|HADA/i.test(str) ? '#ff77cc'
-              : /VIDRIO|REBOTE|AGUA|BLOQUEO|TELEPORT/i.test(str) ? '#38bdf8'
-              : /FUEGO|BREAK|CR[IÍ]TICO/i.test(str) ? '#fb923c' : '#ffffff';
-    fxBursts.push({ x, y, col, life: 0.34, maxLife: 0.34 });
-  }
+  function spawnCourtFxBurst() { /* Desactivado: evita destellos parpadeantes sobre el HUD */ }
 
   function isCourtCalloutCanvas(text, ctx, x, y) {
     if (!CFG.silenceCourtText) return false;
     if (ctx && ctx._miamiAllowText) return false;
     const rawCheck = String(text || '').trim();
-    if (/POKKE STREET PADEL|MIAMI PADEL ARENA|PUNTO ESPECTACULAR|POR TRES/i.test(rawCheck)) return false;
+    if (/POKKE STREET PADEL|MIAMI PADEL ARENA|ECLIPSE ARENA|POKKEFRIENDS ARENA|PUNTO ESPECTACULAR|POR TRES/i.test(rawCheck)) return false;
     const g = window.game;
     if (!g) return false;
     if ((g.cutIn && g.cutIn.timer > 0) || (g.clash && g.clash.active) || (g.cine && g.cine.active)) return false;
@@ -198,17 +189,14 @@
     if (!cv || cv.width < 320 || cv.height < 220) return false;
     if (looksLikeNarrativeDialogue(str)) return false;
 
-    const inCourtBand = (y > cv.height * 0.13 && y < cv.height * 0.87);
+    // FIX HiDPI: usar altura lógica CSS para nunca tocar el HUD inferior ni superior!
+    const logicalH = (g && g.H) ? g.H : (cv.height / (window.devicePixelRatio || 1));
+    const inCourtBand = (y > logicalH * 0.14 && y < logicalH * 0.80);
+    if (!inCourtBand) return false;
     const isAllCaps = (str === str.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{4,}/.test(str));
 
-    if (inCourtBand && CALLOUT_WORDS_RX.test(str)) {
-      spawnCourtFxBurst(x, y, str);
-      return true;
-    }
-    if (inCourtBand && isAllCaps && str.length <= 30 && !/^(POK[EÉ]|TONGAS|C[EÉ]SAR|FRAN|RANDY|BROCK|SET|GAME|MATCH|SAQUE|PAUSA)$/i.test(str)) {
-      spawnCourtFxBurst(x, y, str);
-      return true;
-    }
+    if (CALLOUT_WORDS_RX.test(str)) return true;
+    if (isAllCaps && str.length <= 30 && !/^(POK[EÉ]|TONGAS|C[EÉ]SAR|FRAN|RANDY|BROCK|SET|GAME|MATCH|SAQUE|PAUSA)$/i.test(str)) return true;
     return false;
   }
 
@@ -614,7 +602,7 @@
 
     const helpBtn = document.createElement('button');
     helpBtn.textContent = '?';
-    helpBtn.title = 'Guía de controles [T]';
+    helpBtn.title = 'Controles [T]';
     helpBtn.style.cssText = 'position:fixed;left:12px;bottom:12px;width:26px;height:26px;border-radius:50%;background:rgba(8,14,32,0.72);color:#94a3b8;border:1px solid rgba(56,189,248,0.35);font-weight:800;font-size:13px;cursor:pointer;z-index:99980;opacity:0.68;';
     helpBtn.onmouseenter = () => { helpBtn.style.opacity = '1'; helpBtn.style.color = '#ffffff'; };
     helpBtn.onmouseleave = () => { helpBtn.style.opacity = '0.68'; helpBtn.style.color = '#94a3b8'; };
@@ -833,12 +821,7 @@
     return el;
   }
 
-  function togglePanel(force) {
-    const el = buildPanel();
-    const open = (typeof force === 'boolean') ? force : (el.style.display === 'none');
-    el.style.display = open ? 'block' : 'none';
-    if (open) { applyConfig(); refreshStatus(); drawStudioPreview(); }
-  }
+  function togglePanel() { /* Modo Dev desactivado para versión limpia */ }
 
   const boot = () => hookBurstRender();
   if (!boot()) {
@@ -853,5 +836,5 @@
   setTimeout(applyConfig, 350);
   setTimeout(applyConfig, 1200);
 
-  window.MiamiDevPanel = { toggle: () => {}, toggleTutorial, config: CFG, apply: applyConfig };
+  window.MiamiDevPanel = { toggle: togglePanel, toggleTutorial, config: CFG, apply: applyConfig };
 })(window);

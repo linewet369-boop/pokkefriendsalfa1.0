@@ -192,6 +192,7 @@
     <div class="top-actions">
       <div class="pill" id="frag-counter">💎 0 / 9 FRAGMENTOS</div>
       <button class="pill btn-ghost" id="btn-replay-intro">▶ INTRO</button>
+      <button class="pill btn-ghost" id="btn-dev-unlock" title="Alternar vista de todos los fragmentos">🔓 DEV</button>
     </div>
   </header>
 
@@ -379,6 +380,11 @@
         setTimeout(() => { window.location.href = ch.url; }, 1250);
       });
 
+      document.getElementById('btn-dev-unlock').addEventListener('click', (e) => {
+        devUnlockAll = !devUnlockAll;
+        e.target.textContent = devUnlockAll ? '🔓 DEV: TODOS ON' : '🔓 DEV';
+        renderHeart();
+      });
 
       // Sistema de Intro (reproduce assets/video/intro_flow.mp4 si existe; si no, entra directo a la nave)
       const introOverlay = document.getElementById('intro-overlay');

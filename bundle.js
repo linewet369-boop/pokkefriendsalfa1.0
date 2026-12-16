@@ -3081,6 +3081,7 @@ class InputManager {
       }
       if (e.code === 'F1') {
         e.preventDefault();
+        this.adminTriggered = true;
       }
     });
 
@@ -3309,15 +3310,19 @@ class Camera {
       }
     }
 
-    // Cámara más cercana e inmersiva en combate normal; encuadre panorámico gigante en Coloso (se abre aún más en Forma Completa Fase 3)
+    // Cámara inmersiva y legible: en el Coloso mantiene al jugador siempre cerca y encuadrado (nunca perdido por zoom lejano)
     const colossalPhaseNow = isColossalFight
       ? (boss.currentPhase || (((boss.hp || 0) / Math.max(1, boss.maxHp || 1)) > 0.66 ? 1 : (((boss.hp || 0) / Math.max(1, boss.maxHp || 1)) > 0.33 ? 2 : 3)))
       : 1;
+    const colossalDist = isColossalFight ? Math.hypot(targetX - (boss.x || 0), targetY - (boss.y + 150)) : 0;
+    const colossalFarRatio = isColossalFight ? Math.max(0, Math.min(1, (colossalDist - 540) / 380)) : 0;
+    const colossalFarZoom = isColossalFight ? Math.max(0, Math.min(1, (colossalDist - 780) / 340)) : 0;
     let desiredZoom = this.baseZoom;
     if (this.focusTimer > 0 && this.focusTarget && !isColossalFight) {
-      desiredZoom = this.focusZoom || 1.16;
+      desiredZoom = Math.min(1.06, this.focusZoom || 1.04);
     } else if (isColossalFight && !inRift) {
-      desiredZoom = (colossalPhaseNow >= 3) ? 0.57 : 0.66; // Coloso enorme: encuadre P1/P2 (0.66) y panóramico equilibrado de Forma Completa en Barra 3 (0.57)
+      const baseColZoom = (colossalPhaseNow >= 3) ? 0.68 : 0.70;
+      desiredZoom = baseColZoom + colossalFarZoom * 0.16;
     } else if (inRift) {
       desiredZoom = isUltimateActive ? 0.90 : 0.86;
     } else if (isUltimateActive) {
@@ -3360,8 +3365,8 @@ class Camera {
     let activeBounds = stageBounds;
 
     if (this.focusTimer > 0 && this.focusTarget && !inRift) {
-      desiredX = targetX * 0.25 + (this.focusTarget.x || targetX) * 0.75;
-      desiredY = targetY * 0.25 + (this.focusTarget.y || targetY) * 0.75;
+      desiredX = targetX * 0.48 + (this.focusTarget.x || targetX) * 0.52;
+      desiredY = targetY * 0.48 + (this.focusTarget.y || targetY) * 0.52;
     } else if (inRift) {
       // Encuadre compartido Jugador + Guardián dentro de la mini-arena (despejando el HUD superior del jefe)
       activeBounds = { minX: -460, maxX: 460, minY: -380, maxY: 380, width: 920, height: 760 };
@@ -3373,19 +3378,44 @@ class Camera {
         desiredY = targetY * 0.72 - 14;
       }
     } else if (isColossalFight) {
-      desiredX = targetX * 0.34 + (boss.x || 0) * 0.66;
-      desiredY = (colossalPhaseNow >= 3)
-        ? (targetY * 0.28 + (boss.y + 185) * 0.72)
-        : (targetY * 0.30 + (boss.y + 85) * 0.70);
+      // Encuadre adaptativo: frente a frente muestra cabeza/puños del Coloso; si el jugador se aleja, la cámara lo prioriza hasta 94% para no perderlo jamás
+      const bossFocusY = boss.y + (colossalPhaseNow >= 3 ? 85 : 65);
+      const pWeightX = 0.56 + colossalFarRatio * 0.38;
+      const pWeightY = 0.48 + colossalFarRatio * 0.46;
+      desiredX = targetX * pWeightX + (boss.x || 0) * (1 - pWeightX) + this._leadX * (0.35 + colossalFarRatio * 0.45);
+      desiredY = targetY * pWeightY + bossFocusY * (1 - pWeightY) + this._leadY * (0.30 + colossalFarRatio * 0.45);
     } else if (hasNearBoss && boss) {
       desiredX = desiredX * 0.84 + (boss.x || 0) * 0.16;
       desiredY = desiredY * 0.84 + (boss.y || 0) * 0.16;
     }
 
+    // Blindaje estricto: durante jefes o enfoques, el jugador NUNCA puede quedar fuera del área segura de cámara
+    if (isColossalFight || hasNearBoss || (this.focusTimer > 0 && !inRift)) {
+      const clampZoom = Math.max(0.60, this.zoom || desiredZoom || 0.70);
+      const halfVisW = (this.viewportWidth / clampZoom) * 0.5;
+      const halfVisH = (this.viewportHeight / clampZoom) * 0.5;
+      const maxOffX = Math.max(75, halfVisW * 0.42);
+      const maxOffYUp = Math.max(60, halfVisH * 0.44);
+      const maxOffYDn = Math.max(70, halfVisH * 0.44);
+      desiredX = Math.max(targetX - maxOffX, Math.min(targetX + maxOffX, desiredX));
+      desiredY = Math.max(targetY - maxOffYUp, Math.min(targetY + maxOffYDn, desiredY));
+    }
+
     this.targetX = desiredX; this.targetY = desiredY;
-    const smoothFactor = 1 - Math.exp(-7.5 * safeDt);
+    const smoothFactor = 1 - Math.exp((isColossalFight ? -9.5 : -7.5) * safeDt);
     this.x += (this.targetX - this.x) * smoothFactor;
     this.y += (this.targetY - this.y) * smoothFactor;
+
+    if (!inRift && (isColossalFight || hasNearBoss || this.focusTimer > 0)) {
+      const liveZ = Math.max(0.60, this.zoom || 0.70);
+      const liveHalfW = (this.viewportWidth / liveZ) * 0.5;
+      const liveHalfH = (this.viewportHeight / liveZ) * 0.5;
+      const liveOffX = Math.max(85, liveHalfW * 0.46);
+      const liveOffYUp = Math.max(70, liveHalfH * 0.46);
+      const liveOffYDn = Math.max(80, liveHalfH * 0.46);
+      this.x = Math.max(targetX - liveOffX, Math.min(targetX + liveOffX, this.x));
+      this.y = Math.max(targetY - liveOffYUp, Math.min(targetY + liveOffYDn, this.y));
+    }
 
     const inSecretCorridor = !!(typeof window !== 'undefined' && window.ArenaEvents && window.ArenaEvents.secretPassage && player && typeof window.ArenaEvents.secretPassage.isPlayerInsideCorridorOrRoom === 'function' && window.ArenaEvents.secretPassage.isPlayerInsideCorridorOrRoom(player));
     if (activeBounds && !inSecretCorridor) {
@@ -18820,10 +18850,10 @@ class Enemy {
       return;
     }
 
-    // Acecho dinámico sutil del Coloso: sigue al jugador lateralmente para no quedar congelado en la parte superior
+    // Acecho dinámico sutil del Coloso: sigue al jugador lateralmente para no quedar congelado lejos del combate
     if (player && this.state !== 'VULNERABLE_STUN') {
-      const trackSpeed = (this.currentPhase >= 3) ? 105 : 74;
-      const desiredX = Math.max(-920, Math.min(920, player.x));
+      const trackSpeed = (this.currentPhase >= 3) ? 128 : 92;
+      const desiredX = Math.max(-1250, Math.min(1250, player.x));
       const dxCol = desiredX - this.x;
       if (Math.abs(dxCol) > 18) {
         this.x += Math.sign(dxCol) * Math.min(Math.abs(dxCol), trackSpeed * dt);
@@ -21451,8 +21481,16 @@ class Spawner {
         : (bounds ? bounds.minY + (bounds.walkableMargin || 64) + 20 : player.y - 350);
       const boss = new Enemy(0, spawnY, finalBossKey, 1.0);
       if (isColossal && player) {
-        player.x = Math.max(-360, Math.min(360, player.x));
-        player.y = Math.max(player.y, spawnY + 340);
+        player.x = Math.max(-380, Math.min(380, player.x));
+        player.y = Math.max(spawnY + 320, Math.min(spawnY + 540, player.y));
+        if (camera) {
+          camera.x = player.x * 0.75;
+          camera.y = player.y * 0.75 + (spawnY + 140) * 0.25;
+          camera.targetX = camera.x;
+          camera.targetY = camera.y;
+          camera._lastTrackX = player.x;
+          camera._lastTrackY = player.y;
+        }
       }
       boss.isFinalBoss = true;
       boss.isBoss = true;
@@ -22053,16 +22091,23 @@ class UIManager {
     };
 
     bind('btn-title-play', 'click', () => {
-      closeAllTitleModals();
-      if (typeof window.pokkeGoToWorlds === 'function') {
-        window.pokkeGoToWorlds(false);
-      } else {
-        if (this.titleScreen) this.titleScreen.classList.add('hidden');
-        if (this.startScreen) this.startScreen.classList.remove('hidden');
-      }
       const fameEl = document.getElementById('menu-fame-display');
       if (fameEl) fameEl.innerText = meta.fame;
       this.updateAlbumCounter();
+      if (!document.getElementById('btn-title-play')?.getAttribute('onclick')) {
+        closeAllTitleModals();
+        if (typeof window.pokkePlayClicked === 'function') {
+          window.pokkePlayClicked();
+        } else if (typeof window.pokkeGoToWorlds === 'function') {
+          window.pokkeGoToWorlds(false);
+        }
+      }
+    });
+
+    bind('btn-title-test-mode', 'click', () => {
+      closeAllTitleModals();
+      if (typeof window.pokkeGoToWorlds === 'function') window.pokkeGoToWorlds(true);
+      else if (window.pokkeGoToCharSelect) window.pokkeGoToCharSelect(true);
     });
 
     bind('btn-back-to-title', 'click', () => {
@@ -22304,9 +22349,21 @@ class UIManager {
         if (this.game.enemyProjectiles) this.game.enemyProjectiles.length = 0;
         const bounds = this.game.currentStageConfig.bounds;
         const isStage1 = (this.game.currentStageConfig && this.game.currentStageConfig.id === 'stage_1_garage');
-        const spawnY = isStage1 ? -880 : ((bounds && bounds.walkableMinY !== undefined) ? bounds.walkableMinY + 145 : -640);
+        const spawnY = isStage1 ? -420 : ((bounds && bounds.walkableMinY !== undefined) ? bounds.walkableMinY + 260 : -400);
         const boss = new Enemy(0, spawnY, 'BOSS_COLOSSAL_ECHARREON', this.game.spawner.difficulty * 2.2);
         boss.isFinalBoss = true;
+        if (this.game.player) {
+          this.game.player.x = Math.max(-380, Math.min(380, this.game.player.x));
+          this.game.player.y = Math.max(spawnY + 320, Math.min(spawnY + 540, this.game.player.y));
+          if (this.game.camera) {
+            this.game.camera.x = this.game.player.x * 0.75;
+            this.game.camera.y = this.game.player.y * 0.75 + (spawnY + 140) * 0.25;
+            this.game.camera.targetX = this.game.camera.x;
+            this.game.camera.targetY = this.game.camera.y;
+            this.game.camera._lastTrackX = this.game.player.x;
+            this.game.camera._lastTrackY = this.game.player.y;
+          }
+        }
         if (window.BalanceEngine) window.BalanceEngine.initBossAntiOneShot(boss, 'FINAL_BOSS', this.game.gameTimer || 600);
         this.game.spawner.finalBossSpawned = true;
         this.game.spawner.activeBoss = boss;
@@ -25254,7 +25311,16 @@ class Game {
     const modal = document.getElementById('level1-padel-modal');
     const frame = document.getElementById('level1-padel-frame');
     if (modal && frame) {
-      frame.src = 'Pokkefriends_MiamiDespedida/index.html?embedded=1';
+      if (!frame._pokkeLoadBridgeAttached) {
+        frame._pokkeLoadBridgeAttached = true;
+        frame.addEventListener('load', () => {
+          if (typeof window._pokkeAttachIframePadelBridge === 'function') {
+            window._pokkeAttachIframePadelBridge(frame);
+          }
+        });
+      }
+      const devParam = this.isTestMode ? '&dev=1' : '';
+      frame.src = `Pokkefriends_MiamiDespedida/index.html?embedded=1${devParam}`;
       modal.classList.remove('hidden');
       frame.focus();
     } else if (typeof this.startLevel1Tennis === 'function') {
@@ -25265,6 +25331,9 @@ class Game {
   closeLevel1Padel(goWorld2 = false) {
     const modal = document.getElementById('level1-padel-modal');
     const frame = document.getElementById('level1-padel-frame');
+    if (typeof window._pokkeSyncAlbumClearedFlag === 'function') {
+      window._pokkeSyncAlbumClearedFlag();
+    }
     if (frame) frame.src = 'about:blank';
     if (modal) modal.classList.add('hidden');
     this.state = GAME_STATES.MENU;
@@ -26516,6 +26585,8 @@ class Game {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
     if (this.state === GAME_STATES.MENU) return;
+    this.ctx.fillStyle = '#070a14';
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     if (this.level1Tennis && this.level1Tennis.active) {
       this.level1Tennis.render(this.ctx, this.canvas);
       return;
@@ -28157,14 +28228,14 @@ window.pokkePlayClicked = function() {
   }
 };
 
-window.pokkeGoToWorlds = function() {
-  window.__pokkeTestMode = false;
+window.pokkeGoToWorlds = function(isTest = false) {
+  window.__pokkeTestMode = !!isTest;
   window._openedFromTitle = false;
   if (typeof window.pokkeCloseAllModals === 'function') {
     window.pokkeCloseAllModals();
   }
   if (window.pokkeGame) {
-    window.pokkeGame.isTestMode = false;
+    window.pokkeGame.isTestMode = !!isTest;
     window.pokkeGame.showWorldsSelect();
   } else {
     const tEl = document.getElementById('title-screen');
@@ -28190,11 +28261,100 @@ window.pokkeStartLevel1 = function() {
   }
 };
 
+window._pokkeSyncAlbumClearedFlag = function() {
+  try {
+    if (localStorage.getItem('pokke_world1_cleared') === '1') return true;
+    const raw = localStorage.getItem('rostremkram_album_progress_v1');
+    if (raw) {
+      const prog = JSON.parse(raw);
+      if (prog && Array.isArray(prog.cleared) && prog.cleared.includes(1)) {
+        localStorage.setItem('pokke_world1_cleared', '1');
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+};
+
+window._pokkeAttachIframePadelBridge = function(frame) {
+  if (!frame) return;
+  try {
+    const fw = frame.contentWindow;
+    const fd = frame.contentDocument;
+    if (!fw || !fd || !fw.location || fw.location.href === 'about:blank') return;
+
+    // Si por algún reemplazo de carpeta el iframe navegó a hub.html, regresamos limpio al Hub principal
+    if (/hub\.html(?:[?#]|$)/i.test(String(fw.location.href))) {
+      window._pokkeSyncAlbumClearedFlag();
+      if (typeof window.pokkeCloseLevel1Padel === 'function') window.pokkeCloseLevel1Padel(false);
+      return;
+    }
+
+    const bindLinks = () => {
+      const topHub = fd.getElementById('btn-back-hub-top');
+      if (topHub && !topHub._pokkeBound) {
+        topHub._pokkeBound = true;
+        topHub.textContent = '🚀 VOLVER A LOS 9 CORAZONES';
+        topHub.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof window.pokkeCloseLevel1Padel === 'function') window.pokkeCloseLevel1Padel(false);
+        }, true);
+      }
+    };
+    bindLinks();
+
+    const proto = fw.VirtuaPadelGame && fw.VirtuaPadelGame.prototype;
+    if (proto && !proto._hubRootBridgeAttached) {
+      proto._hubRootBridgeAttached = true;
+      const origEnd = proto._openEndOverlay;
+      proto._openEndOverlay = function(pWon) {
+        const res = origEnd.call(this, pWon);
+        if (pWon) {
+          try { localStorage.setItem('pokke_world1_cleared', '1'); } catch (_) {}
+          if (typeof window.pokkeRefreshWorldsLockState === 'function') window.pokkeRefreshWorldsLockState();
+        }
+        const rematchBtn = fd.getElementById('btn-rematch');
+        if (rematchBtn && rematchBtn.parentElement) {
+          if (!fd.getElementById('btn-end-next-lvl2')) {
+            const nextBtn = fd.createElement('button');
+            nextBtn.id = 'btn-end-next-lvl2';
+            nextBtn.style.cssText = 'display:none;margin-top:10px;padding:12px 24px;background:linear-gradient(90deg,#ffea00,#00f3ff);color:#070514;border:none;border-radius:8px;font:900 13px "Orbitron",sans-serif;cursor:pointer;letter-spacing:1px;box-shadow:0 0 24px rgba(255,234,0,0.5);';
+            nextBtn.textContent = '🚀 IR AL NIVEL 2 · RUTA CONCRETADA ▶';
+            nextBtn.addEventListener('click', () => {
+              try { localStorage.setItem('pokke_world1_cleared', '1'); } catch (_) {}
+              if (typeof window.pokkeCloseLevel1Padel === 'function') window.pokkeCloseLevel1Padel(true);
+            });
+            rematchBtn.parentElement.appendChild(nextBtn);
+          }
+          const nb = fd.getElementById('btn-end-next-lvl2');
+          if (nb) nb.style.display = pWon ? 'inline-block' : 'none';
+
+          const oldHub = fd.getElementById('btn-end-hub');
+          if (oldHub && !oldHub._pokkeHubBound) {
+            oldHub._pokkeHubBound = true;
+            oldHub.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              if (pWon) { try { localStorage.setItem('pokke_world1_cleared', '1'); } catch (_) {} }
+              if (typeof window.pokkeCloseLevel1Padel === 'function') window.pokkeCloseLevel1Padel(false);
+            }, true);
+          }
+        }
+        return res;
+      };
+    }
+  } catch (_) {
+    // En file:// o contextos aislados, postMessage interno del iframe resuelve la comunicación
+  }
+};
+
 window.pokkeRefreshWorldsLockState = function() {
+  if (typeof window._pokkeSyncAlbumClearedFlag === 'function') window._pokkeSyncAlbumClearedFlag();
   let cleared1 = false;
   try { cleared1 = localStorage.getItem('pokke_world1_cleared') === '1'; } catch (e) {}
-  const isDevUnlocked = false;
-  const canEnter2 = cleared1;
+  const isDevUnlocked = !!(window.__pokkeTestMode || (window.pokkeGame && window.pokkeGame.isTestMode));
+  const canEnter2 = cleared1 || isDevUnlocked;
 
   const st1 = document.getElementById('world1-status-label');
   if (st1) {
@@ -28226,7 +28386,8 @@ window.pokkeRefreshWorldsLockState = function() {
 window.pokkeStartWorld2 = function() {
   let cleared1 = false;
   try { cleared1 = localStorage.getItem('pokke_world1_cleared') === '1'; } catch (e) {}
-  if (!cleared1) {
+  const isDevUnlocked = !!(window.__pokkeTestMode || (window.pokkeGame && window.pokkeGame.isTestMode));
+  if (!cleared1 && !isDevUnlocked) {
     if (typeof window.pokkeRefreshWorldsLockState === 'function') window.pokkeRefreshWorldsLockState();
     return;
   }
@@ -28235,8 +28396,8 @@ window.pokkeStartWorld2 = function() {
   window.pokkeGoToCharSelect(!!window.__pokkeTestMode);
 };
 
-window.pokkeGoToCharSelect = function() {
-  window.__pokkeTestMode = false;
+window.pokkeGoToCharSelect = function(isTest = false) {
+  window.__pokkeTestMode = !!isTest;
   window._openedFromTitle = false;
   if (typeof window.pokkeCloseAllModals === 'function') {
     window.pokkeCloseAllModals();

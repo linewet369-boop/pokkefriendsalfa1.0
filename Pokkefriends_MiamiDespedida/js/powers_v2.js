@@ -252,61 +252,101 @@
           ctx.beginPath();
           crestPts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
           ctx.stroke();
-          ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = Math.max(2, 3 * lwS);
+          ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = Math.max(2.2, 3.4 * lwS);
           ctx.beginPath();
           topPts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
           ctx.stroke();
+          // Cresta de espuma blanca y bruma oceánica realista sobre la ola
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2.8, 4.4 * lwS);
+          ctx.globalAlpha = alpha * 0.92;
+          ctx.beginPath();
+          topPts.forEach((pt, idx) => {
+            const curl = Math.sin(time * 18 + idx * 0.9) * 4 * lwS;
+            if (idx === 0) ctx.moveTo(pt.x, pt.y - 2 * lwS + curl);
+            else ctx.lineTo(pt.x, pt.y - 2 * lwS + curl);
+          });
+          ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let idx = 0; idx < topPts.length; idx += 2) {
+            const pt = topPts[idx], fr = (4 + (idx % 3) * 2.5) * lwS;
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+            ctx.beginPath(); ctx.arc(pt.x, pt.y - fr * 0.4, fr, 0, Math.PI * 2); ctx.fill();
+          }
           ctx.restore();
         }
       } else if (fx.type === 'seismicDome') {
         const cp = P(fx.x, 0.15, fx.z); if (!cp) continue;
-        const r = Math.max(14, (cp.scale / 54) * (24 + prog * (fx.overdrive ? 155 : 115)));
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * 0.85;
-        const dg = ctx.createRadialGradient(cp.x, cp.y, r * 0.15, cp.x, cp.y, r);
-        dg.addColorStop(0, 'rgba(255, 255, 220, 0.75)');
-        dg.addColorStop(0.45, 'rgba(220, 38, 38, 0.55)');
+        const r = Math.max(14, (cp.scale / 54) * (24 + prog * (fx.overdrive ? 175 : 132)));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * 0.88;
+        const dg = ctx.createRadialGradient(cp.x, cp.y, r * 0.12, cp.x, cp.y, r);
+        dg.addColorStop(0, 'rgba(255, 255, 255, 0.82)');
+        dg.addColorStop(0.42, 'rgba(220, 38, 38, 0.62)');
+        dg.addColorStop(0.80, 'rgba(251, 191, 36, 0.25)');
         dg.addColorStop(1, 'rgba(220, 38, 38, 0)');
         ctx.fillStyle = dg;
         ctx.beginPath(); ctx.arc(cp.x, cp.y, r, Math.PI, 0); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3.2 * lwS;
-        ctx.beginPath(); ctx.arc(cp.x, cp.y, r, Math.PI, 0); ctx.stroke();
+        // Triple anillo de presión Mach cinética (CERO fuego!)
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.8 * lwS;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 0.96, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.8 * lwS;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 0.72, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.0 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 1.18, r * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+        // Cascotes oscuros saltando del césped por la onda expansiva
+        ctx.globalCompositeOperation = 'source-over';
+        for (let k = 0; k < 6; k++) {
+          const ang = -Math.PI * (0.14 + k * 0.14);
+          const distR = r * (0.55 + prog * 0.65);
+          const sx = cp.x + Math.cos(ang) * distR, sy = cp.y + Math.sin(ang) * distR;
+          ctx.fillStyle = k % 2 === 0 ? '#1e293b' : '#334155';
+          ctx.fillRect(sx - 3 * lwS, sy - 3 * lwS, 6 * lwS, 5 * lwS);
+        }
         ctx.restore();
       } else if (fx.type === 'leafTornado') {
         const base = P(fx.x, 0, fx.z); if (!base) continue;
         ctx.save();
-        for (let ring = 0; ring < 6; ring++) {
-          const h = 0.25 + ring * 0.55;
-          const rp = P(fx.x + Math.sin(time * 10 + ring) * 0.22, h, fx.z);
+        for (let ring = 0; ring < 9; ring++) {
+          const h = 0.20 + ring * 0.46;
+          const rp = P(fx.x + Math.sin(time * 12 + ring * 0.8) * 0.26, h, fx.z);
           if (!rp) continue;
-          const rad = Math.max(6, (rp.scale / 54) * (18 + ring * 11));
-          ctx.globalAlpha = alpha * (0.72 - ring * 0.08);
-          ctx.strokeStyle = ring % 2 === 0 ? '#2ed573' : '#a7f3d0';
-          ctx.lineWidth = Math.max(1.6, (3.2 - ring * 0.3) * lwS);
+          const rad = Math.max(7, (rp.scale / 54) * (16 + ring * 10.5));
+          ctx.globalAlpha = alpha * (0.78 - ring * 0.06);
+          ctx.strokeStyle = ring % 2 === 0 ? '#2ed573' : '#bef264';
+          ctx.lineWidth = Math.max(1.8, (3.6 - ring * 0.25) * lwS);
           ctx.beginPath();
-          const spin = time * 12 + ring * 1.1;
-          ctx.ellipse(rp.x, rp.y, rad, rad * 0.36, 0, spin, spin + Math.PI * 1.45);
+          const spin = time * 14 + ring * 1.05;
+          ctx.ellipse(rp.x, rp.y, rad, rad * 0.35, 0, spin, spin + Math.PI * 1.52);
           ctx.stroke();
+          // Hojas girando en el vórtice
+          const lx = rp.x + Math.cos(spin + 0.6) * rad * 1.05, ly = rp.y + Math.sin(spin + 0.6) * rad * 0.35;
+          ctx.fillStyle = ring % 2 === 0 ? '#2ed573' : '#dcfce7';
+          ctx.beginPath(); ctx.ellipse(lx, ly, 4.5 * lwS, 2.0 * lwS, spin, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
       } else if (fx.type === 'fairyPrism') {
         const cp = P(fx.x, fx.y, fx.z); if (!cp) continue;
-        const r = Math.max(14, (cp.scale / 54) * (24 + prog * 92));
+        const r = Math.max(16, (cp.scale / 54) * (28 + prog * 105));
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
-        // Destello diamante rosa hada
-        ctx.fillStyle = 'rgba(255, 119, 204, 0.45)';
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4 * lwS;
+        const hg = ctx.createRadialGradient(cp.x, cp.y, r * 0.1, cp.x, cp.y, r * 1.55);
+        hg.addColorStop(0, 'rgba(255,255,255,0.85)'); hg.addColorStop(0.45, 'rgba(255,119,204,0.45)'); hg.addColorStop(1, 'rgba(0,243,255,0)');
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 1.55, 0, Math.PI * 2); ctx.fill();
+        // Prisma diamante doble giratorio
+        ctx.fillStyle = 'rgba(255, 119, 204, 0.42)';
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6 * lwS;
         ctx.beginPath();
-        ctx.moveTo(cp.x, cp.y - r * 0.85); ctx.lineTo(cp.x + r * 0.58, cp.y);
-        ctx.lineTo(cp.x, cp.y + r * 0.85); ctx.lineTo(cp.x - r * 0.58, cp.y);
+        ctx.moveTo(cp.x, cp.y - r * 0.92); ctx.lineTo(cp.x + r * 0.62, cp.y);
+        ctx.lineTo(cp.x, cp.y + r * 0.92); ctx.lineTo(cp.x - r * 0.62, cp.y);
         ctx.closePath(); ctx.fill(); ctx.stroke();
-        // Rayos prismáticos
-        for (let k = 0; k < 8; k++) {
-          const a = time * 6 + (Math.PI * 2 * k) / 8;
-          ctx.strokeStyle = k % 2 === 0 ? '#ff77cc' : '#fef08a';
-          ctx.lineWidth = 2.0 * lwS;
+        ctx.strokeStyle = '#00f3ff'; ctx.lineWidth = 1.8 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 1.15, r * 0.42, time * 5, 0, Math.PI * 2); ctx.stroke();
+        // Rayos prismáticos multicolor
+        for (let k = 0; k < 10; k++) {
+          const a = time * 6.5 + (Math.PI * 2 * k) / 10;
+          ctx.strokeStyle = k % 3 === 0 ? '#ffffff' : (k % 2 === 0 ? '#ff77cc' : '#fef08a');
+          ctx.lineWidth = (k % 3 === 0 ? 2.6 : 1.8) * lwS;
           ctx.beginPath();
-          ctx.moveTo(cp.x + Math.cos(a) * r * 0.4, cp.y + Math.sin(a) * r * 0.4);
-          ctx.lineTo(cp.x + Math.cos(a) * r * 1.45, cp.y + Math.sin(a) * r * 1.45);
+          ctx.moveTo(cp.x + Math.cos(a) * r * 0.35, cp.y + Math.sin(a) * r * 0.35);
+          ctx.lineTo(cp.x + Math.cos(a) * r * 1.62, cp.y + Math.sin(a) * r * 1.62);
           ctx.stroke();
         }
         ctx.restore();
@@ -315,28 +355,211 @@
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
         const drawGate = (pt, col) => {
           if (!pt) return;
-          const r = Math.max(10, (pt.scale / 54) * (32 * Math.min(1, alpha * 2.2)));
-          ctx.strokeStyle = col; ctx.lineWidth = 3.2 * lwS;
-          ctx.beginPath(); ctx.ellipse(pt.x, pt.y, r * 0.55, r * 1.15, Math.sin(time * 9) * 0.2, 0, Math.PI * 2); ctx.stroke();
-          ctx.fillStyle = col; ctx.globalAlpha = alpha * 0.28; ctx.fill();
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6 * lwS;
-          ctx.beginPath(); ctx.ellipse(pt.x, pt.y, r * 0.30, r * 0.72, -time * 4, 0, Math.PI * 2); ctx.stroke();
+          const r = Math.max(12, (pt.scale / 54) * (38 * Math.min(1, alpha * 2.2)));
+          const eg = ctx.createRadialGradient(pt.x, pt.y, r * 0.1, pt.x, pt.y, r * 1.45);
+          eg.addColorStop(0, '#ffffff'); eg.addColorStop(0.4, col); eg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = eg; ctx.beginPath(); ctx.ellipse(pt.x, pt.y, r * 0.85, r * 1.45, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = col; ctx.lineWidth = 3.6 * lwS;
+          ctx.beginPath(); ctx.ellipse(pt.x, pt.y, r * 0.58, r * 1.22, Math.sin(time * 9) * 0.18, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8 * lwS;
+          ctx.beginPath(); ctx.ellipse(pt.x, pt.y, r * 0.32, r * 0.78, -time * 5, 0, Math.PI * 2); ctx.stroke();
         };
         drawGate(p1, '#c084fc');
         drawGate(p2, '#00f3ff');
         if (p1 && p2) {
-          ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.4 * lwS;
-          ctx.beginPath(); ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5 - 14);
-          ctx.lineTo(p2.x, p2.y); ctx.stroke();
+          ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.8 * lwS;
+          const mx = (p1.x + p2.x) * 0.5, my = (p1.y + p2.y) * 0.5 - 16 * lwS;
+          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(mx, my); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4 * lwS;
+          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(mx + Math.sin(time * 32) * 8, my + 8); ctx.lineTo(p2.x, p2.y); ctx.stroke();
         }
         ctx.restore();
       }
     }
   }
 
-  // --- ENGANCHE EN Renderer3D (CAPA DE PISO + CAPA DE AIRE) ---
+  // --- PASS DE REALISMO ARQUITECTÓNICO DE CANCHA, BLINDEX Y REFLECTORES ---
+  function drawCourtRealismPass(renderer, ctx, W, H, time) {
+    if (!renderer || !renderer.cam) return;
+    const P = (x, y, z) => renderer.cam.project(x, y, z, W, H);
+    const lwS = Math.max(0.65, H / 700);
+    const hw = C.HW || 10.6, wz = C.WALL_Z || 18.6, gh = C.GLASS_H || 3.2;
+
+    // 1) Oclusión ambiental (AO) suave bajo la red y bordes de cristales/muros
+    const drawAO = (x1, z1, x2, z2, x3, z3, x4, z4, col) => {
+      const a = P(x1, 0, z1), b = P(x2, 0, z2), c = P(x3, 0, z3), d = P(x4, 0, z4);
+      if (!a || !b || !c || !d) return;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
+    };
+    ctx.save();
+    drawAO(-hw, -0.42, hw, -0.42, hw, 0.42, -hw, 0.42, 'rgba(3, 8, 22, 0.24)');
+    drawAO(-hw, -wz, hw, -wz, hw, -wz + 0.85, -hw, -wz + 0.85, 'rgba(3, 8, 22, 0.22)');
+    drawAO(-hw, -wz, -hw + 0.65, -wz, -hw + 0.65, wz, -hw, wz, 'rgba(3, 8, 22, 0.16)');
+    drawAO(hw - 0.65, -wz, hw, -wz, hw, wz, hw - 0.65, wz, 'rgba(3, 8, 22, 0.16)');
+
+    // 2) Brillo especular de reflectores + tinte dinámico de poder sobre el césped
+    const g = window.game;
+    const cCenter = P(0, 0, -2.0);
+    if (cCenter) {
+      ctx.globalCompositeOperation = 'lighter';
+      const rSheen = Math.max(90, (cCenter.scale / 54) * 380);
+      const sg = ctx.createRadialGradient(cCenter.x, cCenter.y, rSheen * 0.08, cCenter.x, cCenter.y, rSheen);
+      let tintRgb = '125,211,252', tintA = 0.075;
+      if (g && g.ultiAtmo && g.ultiAtmo.t > 0) {
+        const k = g.ultiAtmo.kind;
+        tintRgb = k === 'poke' ? '255,119,204' : k === 'cesar' ? '239,68,68' : k === 'fran' ? '192,132,252' : k === 'randy' ? '46,213,115' : '0,229,255';
+        tintA = Math.min(0.18, 0.09 + g.ultiAtmo.t * 0.06);
+      } else if (g && g.spinetianoTintT > 0) { tintRgb = '192,132,252'; tintA = 0.14; }
+      else if (g && g.panaderoTintT > 0) { tintRgb = '245,158,11'; tintA = 0.13; }
+      else if (g && g.blackoutT > 0.2) { tintRgb = '168,85,247'; tintA = 0.11; }
+      sg.addColorStop(0, `rgba(${tintRgb},${tintA.toFixed(3)})`);
+      sg.addColorStop(0.65, `rgba(${tintRgb},${(tintA * 0.35).toFixed(3)})`);
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.ellipse(cCenter.x, cCenter.y, rSheen * 1.45, rSheen * 0.56, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 3) Reflejos arquitectónicos diagonales sutiles en el blindex trasero y laterales
+    ctx.globalCompositeOperation = 'lighter';
+    for (const bx of [-6.8, -1.6, 4.4]) {
+      const p1 = P(bx, 0.2, -wz), p2 = P(bx + 1.5, 0.2, -wz), p3 = P(bx + 2.6, gh - 0.15, -wz), p4 = P(bx + 1.1, gh - 0.15, -wz);
+      if (p1 && p2 && p3 && p4) {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.045)';
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.closePath(); ctx.fill();
+      }
+    }
+    const gTopL = P(-hw, gh, -wz), gTopR = P(hw, gh, -wz);
+    if (gTopL && gTopR) {
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.28)'; ctx.lineWidth = 1.6 * lwS;
+      ctx.beginPath(); ctx.moveTo(gTopL.x, gTopL.y); ctx.lineTo(gTopR.x, gTopR.y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // --- REFUERZO ADITIVO ÉPICO PARA PODERES DE ARENA (drawEpicPowerVFX3D) ---
+  const BG_TYPES_SET = new Set([
+    'eclipseSun', 'rimSpark', 'panaderoVortex', 'motorBoost', 'motorTunnel',
+    'spinetianoWaves', 'portal', 'cone', 'quakeDome', 'tornado', 'wave',
+    'pokeHalo', 'darkPulseBeam'
+  ]);
+  function drawEpicPowerAddons(renderer, ctx, list, W, H, time, layer) {
+    if (!renderer || !renderer.cam || !list || !list.length) return;
+    const P = (x, y, z) => renderer.cam.project(x, y, z, W, H);
+    const lwS = Math.max(0.7, H / 720);
+
+    for (const fx of list) {
+      if (layer) {
+        const isBg = BG_TYPES_SET.has(fx.type);
+        if (layer === 'bg' && !isBg) continue;
+        if (layer === 'fg' && isBg) continue;
+      }
+      const a = Math.max(0, Math.min(1, fx.life / (fx.maxLife || 1)));
+      const prog = 1 - a;
+
+      if (fx.type === 'pokeHalo') {
+        const cp = P(fx.x, fx.y || 2.1, fx.z); if (!cp) continue;
+        const r = Math.max(24, (cp.scale / 54) * (76 + prog * 36));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.85;
+        ctx.strokeStyle = '#ff77cc'; ctx.lineWidth = 2.4 * lwS;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 1.18, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#00f3ff'; ctx.lineWidth = 1.6 * lwS;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 0.86, time * 3, time * 3 + Math.PI * 1.6); ctx.stroke();
+        for (let k = 0; k < 12; k++) {
+          const ang = time * 2.2 + (Math.PI * 2 * k) / 12;
+          ctx.strokeStyle = k % 3 === 0 ? '#ffffff' : (k % 2 === 0 ? '#fef08a' : '#ff77cc');
+          ctx.lineWidth = (k % 3 === 0 ? 2.4 : 1.5) * lwS;
+          ctx.beginPath();
+          ctx.moveTo(cp.x + Math.cos(ang) * r * 0.72, cp.y + Math.sin(ang) * r * 0.72);
+          ctx.lineTo(cp.x + Math.cos(ang) * r * 1.55, cp.y + Math.sin(ang) * r * 1.55);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.type === 'cesarPressure' || fx.type === 'cone') {
+        const cp = P(fx.x, fx.y || 0.25, fx.z); if (!cp) continue;
+        const r = Math.max(20, (cp.scale / 54) * (36 + prog * 110));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.82;
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.0 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 1.15, r * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2.2 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 0.78, r * 0.28, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (fx.type === 'brockBeatRing' || fx.type === 'wave') {
+        const cp = P(fx.x, 0.22, fx.z); if (!cp) continue;
+        const r = Math.max(18, (cp.scale / 54) * (32 + prog * 125));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.80;
+        ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 3.2 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r, r * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.8 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 0.65, r * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (fx.type === 'randyVortex' || fx.type === 'tornado') {
+        const cp = P(fx.x, 0.65, fx.z); if (!cp) continue;
+        const r = Math.max(18, (cp.scale / 54) * (28 + prog * 85));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.84;
+        ctx.strokeStyle = '#2ed573'; ctx.lineWidth = 2.6 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 1.05, r * 0.44, time * 8, 0, Math.PI * 1.65); ctx.stroke();
+        ctx.strokeStyle = '#bef264'; ctx.lineWidth = 1.8 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y - r * 0.45, r * 1.25, r * 0.48, -time * 10, 0, Math.PI * 1.45); ctx.stroke();
+        ctx.restore();
+      } else if (fx.type === 'eclipseSun' || fx.type === 'darkPulseBeam') {
+        const cp = P(fx.x, fx.y || 3.2, fx.z); if (!cp) continue;
+        const r = Math.max(26, (cp.scale / 54) * (fx.type === 'eclipseSun' ? 112 : 66) * (0.90 + Math.sin(time * 14) * 0.06));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(0.95, a * 0.92);
+        // Corona de fotones gravitacionales blanca/violeta/fucsia contrastando contra el apagón
+        const corona = ctx.createRadialGradient(cp.x, cp.y, r * 0.82, cp.x, cp.y, r * 1.48);
+        corona.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+        corona.addColorStop(0.28, 'rgba(232, 121, 249, 0.65)');
+        corona.addColorStop(0.65, 'rgba(255, 42, 0, 0.30)');
+        corona.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = corona;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 1.48, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6 * lwS;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 0.96, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 3.4 * lwS;
+        ctx.beginPath(); ctx.arc(cp.x, cp.y, r * 1.24, time * 4, time * 4 + Math.PI * 1.55); ctx.stroke();
+        ctx.strokeStyle = '#ff2a00'; ctx.lineWidth = 2.2 * lwS;
+        for (let k = 0; k < 8; k++) {
+          const ang = time * 11 + k * (Math.PI / 4);
+          ctx.beginPath();
+          ctx.moveTo(cp.x + Math.cos(ang) * r * 0.92, cp.y + Math.sin(ang) * r * 0.92);
+          ctx.lineTo(cp.x + Math.cos(ang + 0.16) * r * 1.62, cp.y + Math.sin(ang + 0.16) * r * 1.62);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.type === 'spinetianoWaves') {
+        const pL = P(-(C.HW || 10.6) * 0.88, fx.y || 3.2, fx.z || -4.4);
+        const pR = P((C.HW || 10.6) * 0.88, fx.y || 3.2, fx.z || -4.4);
+        if (!pL || !pR) continue;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(0.95, a * 0.92);
+        for (let s = 0; s < 6; s++) {
+          const offY = (s - 2.5) * 10 * lwS;
+          ctx.strokeStyle = s % 3 === 0 ? '#ffffff' : (s % 2 === 0 ? '#e879f9' : '#00f3ff');
+          ctx.lineWidth = (s % 3 === 0 ? 2.6 : 2.0) * lwS;
+          ctx.beginPath();
+          for (let i = 0; i <= 18; i++) {
+            const u = i / 18, sx = pL.x + (pR.x - pL.x) * u;
+            const vib = Math.sin(u * Math.PI * 3 + time * 26 + s) * Math.sin(u * Math.PI) * 19 * lwS;
+            if (i === 0) ctx.moveTo(sx, pL.y + offY + vib); else ctx.lineTo(sx, pL.y + offY + vib);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.type === 'motorBoost' || fx.type === 'motorTunnel' || fx.type === 'panaderoVortex') {
+        const cp = P(fx.x, fx.y || 2.0, fx.z); if (!cp) continue;
+        const r = Math.max(20, (cp.scale / 54) * (46 + prog * 95));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.82;
+        ctx.strokeStyle = fx.type === 'panaderoVortex' ? '#fbbf24' : '#ff3838';
+        ctx.lineWidth = 3.0 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r, r * 0.56, Math.sin(time * 12) * 0.25, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#ffea00'; ctx.lineWidth = 1.8 * lwS;
+        ctx.beginPath(); ctx.ellipse(cp.x, cp.y, r * 0.68, r * 0.36, -time * 9, 0, Math.PI * 1.45); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // --- ENGANCHE EN Renderer3D (CAPA DE PISO + RED + AIRE + ÉPICA) ---
   if (window.Renderer3D && window.Renderer3D.prototype && !window.Renderer3D.prototype._powersV2Hooked) {
     const rProto = window.Renderer3D.prototype;
     rProto._powersV2Hooked = true;
@@ -344,8 +567,52 @@
     const origCourt = rProto.drawCourt3D;
     rProto.drawCourt3D = function (ctx, W, H, wallRipples, skidMarks, bounceMarks, floorCracks, glassCracks, time, bossPuddles) {
       origCourt.call(this, ctx, W, H, wallRipples, skidMarks, bounceMarks, floorCracks, glassCracks, time, bossPuddles);
+      drawCourtRealismPass(this, ctx, W, H, time);
       drawPowerFXLayer(this, ctx, W, H, 'floor', time);
     };
+
+    const origNet = rProto.drawNet3D;
+    if (typeof origNet === 'function') {
+      rProto.drawNet3D = function (ctx, W, H, netShake, netImpactX, netImpactY, netImpactDir) {
+        origNet.apply(this, arguments);
+        const g = window.game;
+        const flash = g ? Math.max(netShake || 0, g.netTapeFlash || 0) : (netShake || 0);
+        if (flash > 0.03) {
+          const P = (x, y, z) => this.cam.project(x, y, z, W, H);
+          const span = Math.min((C.HW || 10.6) - 0.2, 1.5 + (1 - flash) * 6.5);
+          const xL = Math.max(-(C.HW || 10.6), (netImpactX || 0) - span);
+          const xR = Math.min(C.HW || 10.6, (netImpactX || 0) + span);
+          const pL = P(xL, C.NET_H || 1.06, 0), pR = P(xR, C.NET_H || 1.06, 0);
+          if (pL && pR) {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.min(0.95, flash * 0.9);
+            ctx.lineWidth = Math.max(2.2, (H / 700) * 4.5);
+            ctx.beginPath(); ctx.moveTo(pL.x, pL.y); ctx.lineTo(pR.x, pR.y); ctx.stroke();
+            const pHit = P(netImpactX || 0, C.NET_H || 1.06, 0);
+            if (pHit) {
+              const starR = Math.max(7, (pHit.scale / 54) * 18 * flash);
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              for (let k = 0; k < 8; k++) {
+                const a = (Math.PI * k) / 4, rr = (k % 2 === 0) ? starR : starR * 0.28;
+                if (k === 0) ctx.moveTo(pHit.x + Math.cos(a) * rr, pHit.y + Math.sin(a) * rr);
+                else ctx.lineTo(pHit.x + Math.cos(a) * rr, pHit.y + Math.sin(a) * rr);
+              }
+              ctx.closePath(); ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+      };
+    }
+
+    const origEpic = rProto.drawEpicPowerVFX3D;
+    if (typeof origEpic === 'function') {
+      rProto.drawEpicPowerVFX3D = function (ctx, list, W, H, time, layer) {
+        origEpic.call(this, ctx, list, W, H, time, layer);
+        drawEpicPowerAddons(this, ctx, list, W, H, time, layer);
+      };
+    }
 
     const origRings = rProto.drawImpactRings3D;
     rProto.drawImpactRings3D = function (ctx, rings, W, H) {
