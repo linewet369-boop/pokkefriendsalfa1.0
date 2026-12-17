@@ -12,7 +12,8 @@
     bridge: 'assets/bg/rostremkram_bridge.jpeg',
     doorClosed: 'assets/intro/corridor_door_closed.jpg',
     doorOpen: 'assets/intro/corridor_door_open.jpg',
-    heroShip: 'assets/sprites/hero_ship_cockpit.png',
+    heroShip: 'assets/sprites/rostremkram_ship_clean.png',
+    albumLogo: 'assets/sprites/rostremkram_logo_clean.png',
     shipArt: 'assets/portraits/portrait_nave_rostremkran.png',
     shipSprite: 'assets/sprites/nave_rostremkran_clean.png',
     pokePort: 'assets/portraits/portrait_poke_clean.png',
@@ -921,6 +922,94 @@
     return false;
   }
 
+  function createAlbumStars(count) {
+    const palette = ['#ffffff', '#e2e8f0', '#bae6fd', '#fde68a', '#fbcfe8'];
+    const arr = [];
+    for (let i = 0; i < count; i++) {
+      arr.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 0.55 + Math.random() * 1.15,
+        phase: Math.random() * Math.PI * 2,
+        spd: 1.1 + Math.random() * 2.2,
+        col: palette[i % palette.length],
+        cross: i % 14 === 0
+      });
+    }
+    return arr;
+  }
+
+  const albumVoidStars = createAlbumStars(165);
+
+  function drawLensFlareStar(ctx, x, y, size, rot, colorA = '#ffffff', colorB = '#ff9a3c', alpha = 0.9) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 0.72);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(0.28, colorB);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Agujas finas horizontal y vertical
+    ctx.fillStyle = colorA;
+    for (const ang of [0, Math.PI * 0.5]) {
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(-size, 0);
+      ctx.quadraticCurveTo(0, -size * 0.08, size, 0);
+      ctx.quadraticCurveTo(0, size * 0.08, -size, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawAlbumRainbowBeam(ctx, cx, cy, w, h, t) {
+    const pulse = 0.92 + Math.sin(t * 1.7) * 0.08;
+    const angle = -0.73; // diagonal exacto de tapa del disco (arriba-derecha a abajo-izquierda)
+    const span = Math.hypot(w, h) * 1.25;
+    const bw = 54 * pulse;
+
+    ctx.save();
+    ctx.translate(cx, cy + h * 0.03);
+    ctx.rotate(angle);
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Halo espectral transversal idéntico al rayo arcoíris de la portada ROSTREMKRAM
+    const grad = ctx.createLinearGradient(0, -bw * 1.6, 0, bw * 1.6);
+    grad.addColorStop(0.00, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(0.22, 'rgba(56, 189, 248, 0.20)');
+    grad.addColorStop(0.35, 'rgba(59, 130, 246, 0.52)');
+    grad.addColorStop(0.45, 'rgba(45, 212, 191, 0.48)');
+    grad.addColorStop(0.53, 'rgba(255, 224, 120, 0.88)');
+    grad.addColorStop(0.60, 'rgba(255, 115, 36, 0.82)');
+    grad.addColorStop(0.72, 'rgba(225, 29, 72, 0.36)');
+    grad.addColorStop(0.86, 'rgba(126, 34, 206, 0.14)');
+    grad.addColorStop(1.00, 'rgba(0, 0, 0, 0)');
+
+    // Desvanecimiento longitudinal en los extremos
+    ctx.fillStyle = grad;
+    ctx.fillRect(-span * 0.5, -bw * 1.6, span, bw * 3.2);
+
+    // Filamento paralelo cian superior izquierdo (como en los cañones de la tapa)
+    const cianRay = ctx.createLinearGradient(0, -bw * 1.2, 0, -bw * 0.65);
+    cianRay.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    cianRay.addColorStop(0.5, 'rgba(0, 210, 255, 0.42)');
+    cianRay.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = cianRay;
+    ctx.fillRect(-span * 0.5, -bw * 1.2, span, bw * 0.65);
+    ctx.restore();
+  }
+
   function renderTitleSpaceFrame(cv, t) {
     const ts = document.getElementById('title-screen');
     const splash = document.getElementById('title-splash-layer');
@@ -932,41 +1021,68 @@
     const ctx = cv.getContext('2d');
     ctx.clearRect(0, 0, w, h);
 
-    drawStarfield(ctx, titleStars, w, h, 0.22, 0);
+    // Fondo cósmico oscuro + sutil polvo de galaxia como la tapa oficial
+    ctx.fillStyle = '#020206';
+    ctx.fillRect(0, 0, w, h);
 
-    // Cristales prismáticos 3D flotando por el ventanal
-    TITLE_SHARDS.forEach((sh) => {
-      const sx = w * sh.rx + spaceMouseX * 9 + Math.sin(t * sh.spd * 0.7 + sh.ph) * 6;
-      const sy = h * sh.ry + spaceMouseY * 6 + Math.cos(t * sh.spd + sh.ph) * 8;
-      const rot = Math.sin(t * 0.65 + sh.ph) * 0.35 + sh.ph * 0.2;
-      drawPrismShard(ctx, sx, sy, sh.sz, rot, t * 1.3 + sh.ph, 0.88);
+    const nebA = ctx.createRadialGradient(w * 0.80, h * 0.16, 10, w * 0.80, h * 0.16, w * 0.34);
+    nebA.addColorStop(0, 'rgba(139, 92, 246, 0.13)');
+    nebA.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = nebA;
+    ctx.fillRect(0, 0, w, h);
+
+    const nebB = ctx.createRadialGradient(w * 0.16, h * 0.84, 10, w * 0.16, h * 0.84, w * 0.30);
+    nebB.addColorStop(0, 'rgba(56, 189, 248, 0.11)');
+    nebB.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = nebB;
+    ctx.fillRect(0, 0, w, h);
+
+    // Estrellas finas estáticas con parpadeo sutil + destellos de cruz 4 puntas
+    albumVoidStars.forEach((s) => {
+      const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * s.spd + s.phase));
+      const sx = s.x * w - spaceMouseX * (s.r * 2.5);
+      const sy = s.y * h - spaceMouseY * (s.r * 1.8);
+      if (s.cross) {
+        drawLensFlareStar(ctx, sx, sy, 8 + tw * 5, 0, s.col, '#38bdf8', tw * 0.65);
+      } else {
+        ctx.fillStyle = s.col;
+        ctx.globalAlpha = tw * 0.88;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     });
+    ctx.globalAlpha = 1;
 
-    // Nave Rostremkram transparente en vuelo estelar + doble propulsor arcoíris
-    const heroShip = readyImg('heroShip');
-    if (heroShip) {
-      const sw = Math.max(205, Math.min(340, w * 0.26));
-      const sh = sw * (heroShip.naturalHeight / Math.max(1, heroShip.naturalWidth));
-      const bx = w * 0.77 + Math.sin(t * 0.95) * 8 - spaceMouseX * 11;
-      const by = h * 0.56 + Math.cos(t * 1.15) * 7 - spaceMouseY * 8;
-      const bank = Math.sin(t * 0.85) * 0.032 - spaceMouseX * 0.025;
+    const ship = readyImg('heroShip');
+    const bx = w * 0.50 - spaceMouseX * 8;
+    const by = h * 0.515 + Math.sin(t * 1.15) * 4.5 - spaceMouseY * 5;
 
-      // Estela propulsora detrás del fuselaje
-      const rad1 = -0.52 + bank;
-      const n1x = bx + Math.cos(bank) * (sw * 0.19) - Math.sin(bank) * (-sh * 0.30);
-      const n1y = by + Math.sin(bank) * (sw * 0.19) + Math.cos(bank) * (-sh * 0.30);
-      const n2x = bx + Math.cos(bank) * (sw * 0.34) - Math.sin(bank) * (-sh * 0.21);
-      const n2y = by + Math.sin(bank) * (sw * 0.34) + Math.cos(bank) * (-sh * 0.21);
-      drawRainbowJetTrail(ctx, n1x, n1y, sw * 0.86, rad1, 0.92);
-      drawRainbowJetTrail(ctx, n2x, n2y, sw * 0.78, rad1 + 0.04, 0.88);
+    // Rayo arcoíris prismático diagonal pasando exactamente DETRÁS de la Nave Rostremkram
+    drawAlbumRainbowBeam(ctx, bx, by, w, h, t);
+
+    // Nave cristalina fiel a la tapa del disco y al video
+    if (ship) {
+      const maxH = Math.min(h * 0.47, 360);
+      const maxW = Math.min(w * 0.58, 560);
+      const ar = ship.naturalWidth / Math.max(1, ship.naturalHeight);
+      let sw = maxH * ar, sh = maxH;
+      if (sw > maxW) { sw = maxW; sh = sw / ar; }
+      const tilt = Math.sin(t * 0.8) * 0.014 - spaceMouseX * 0.015;
 
       ctx.save();
       ctx.translate(bx, by);
-      ctx.rotate(bank);
-      ctx.shadowColor = 'rgba(0, 243, 255, 0.45)';
-      ctx.shadowBlur = 16;
-      ctx.drawImage(heroShip, -sw * 0.5, -sh * 0.5, sw, sh);
+      ctx.rotate(tilt);
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.28)';
+      ctx.shadowBlur = 18;
+      ctx.drawImage(ship, -sw * 0.5, -sh * 0.5, sw, sh);
       ctx.restore();
+
+      // Destellos solares idénticos a los puntos prismáticos del ala y aleta dorsal en la tapa
+      const p1 = 0.72 + 0.28 * Math.sin(t * 2.6);
+      drawLensFlareStar(ctx, bx + sw * 0.415, by + sh * 0.245, 22 * p1, t * 0.15, '#ffffff', '#ff7b29', 0.92 * p1);
+      const p2 = 0.68 + 0.32 * Math.cos(t * 2.2);
+      drawLensFlareStar(ctx, bx + sw * 0.075, by - sh * 0.315, 16 * p2, -t * 0.12, '#ffffff', '#ffd166', 0.86 * p2);
     }
   }
 
@@ -1421,7 +1537,124 @@
 
   window.pokkeSkipCine = function () {
     director.finish(true);
+    if (window.pokkeSkipIntroVideo) window.pokkeSkipIntroVideo();
   };
+
+  let introVideoActive = false;
+  let introVideoStartMs = 0;
+  let introVideoGuardTimer = 0;
+  let introVideoOnDone = null;
+
+  function revealTitleCardAndMusic() {
+    const card = document.getElementById('title-content-card');
+    if (card) {
+      card.classList.remove('hidden-splash');
+      card.classList.add('title-content-card-visible');
+    }
+    if (window.pokkeGame && window.pokkeGame.audio) {
+      window.pokkeGame.audio.playMenuMusic();
+    } else if (typeof audio !== 'undefined' && audio.playMenuMusic) {
+      audio.playMenuMusic();
+    }
+  }
+
+  function finishIntroVideo(withFlash = true) {
+    if (!introVideoActive) return;
+    introVideoActive = false;
+    clearTimeout(introVideoGuardTimer);
+
+    const ov = document.getElementById('intro-video-overlay');
+    const vid = document.getElementById('intro-ship-video');
+    const flash = document.getElementById('intro-video-flash');
+    const cb = introVideoOnDone;
+    introVideoOnDone = null;
+
+    if (vid) {
+      vid.onended = null;
+      vid.onerror = null;
+      try { vid.pause(); } catch (_) {}
+    }
+
+    if (ov) {
+      if (flash && withFlash) flash.classList.add('active');
+      revealTitleCardAndMusic();
+      ov.classList.add('fading-out');
+      setTimeout(() => {
+        ov.classList.add('hidden');
+        ov.classList.remove('fading-out');
+        if (flash) flash.classList.remove('active');
+      }, 430);
+    } else {
+      revealTitleCardAndMusic();
+    }
+    if (typeof cb === 'function') cb();
+  }
+
+  window.pokkeSkipIntroVideo = function () {
+    if (!introVideoActive) return;
+    finishIntroVideo(false);
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (!introVideoActive) return;
+    if (performance.now() - introVideoStartMs < 420) return;
+    if (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      window.pokkeSkipIntroVideo();
+    }
+  });
+
+  function playIntroVideoSequence(onDone) {
+    const ov = document.getElementById('intro-video-overlay');
+    const vid = document.getElementById('intro-ship-video');
+    const flash = document.getElementById('intro-video-flash');
+
+    if (!ov || !vid) {
+      director.start('SPLASH_TO_TITLE', () => {
+        revealTitleCardAndMusic();
+        if (typeof onDone === 'function') onDone();
+      });
+      return;
+    }
+
+    introVideoActive = true;
+    introVideoStartMs = performance.now();
+    introVideoOnDone = onDone || null;
+    if (flash) flash.classList.remove('active');
+    ov.classList.remove('fading-out', 'hidden');
+
+    vid.muted = isAudioMuted();
+    try { vid.currentTime = 0; } catch (_) {}
+
+    vid.onended = () => finishIntroVideo(true);
+    vid.onerror = () => {
+      finishIntroVideo(false);
+      director.start('SPLASH_TO_TITLE', revealTitleCardAndMusic);
+    };
+
+    clearTimeout(introVideoGuardTimer);
+    introVideoGuardTimer = setTimeout(() => finishIntroVideo(true), 8500);
+
+    const p = vid.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        // Si el navegador exige silencio para autoplay, reintentar muteado antes de usar fallback
+        vid.muted = true;
+        const p2 = vid.play();
+        if (p2 && typeof p2.catch === 'function') {
+          p2.catch(() => {
+            introVideoActive = false;
+            clearTimeout(introVideoGuardTimer);
+            ov.classList.add('hidden');
+            director.start('SPLASH_TO_TITLE', () => {
+              revealTitleCardAndMusic();
+              if (typeof onDone === 'function') onDone();
+            });
+          });
+        }
+      });
+    }
+  }
 
   window.pokkeReplayFullIntro = function () {
     const worlds = document.getElementById('worlds-screen');
@@ -1430,42 +1663,23 @@
     if (title) title.classList.remove('hidden');
     const splash = document.getElementById('title-splash-layer');
     if (splash) { splash.style.display = 'none'; splash.classList.add('dismissed'); }
-    if (window.pokkeGame && window.pokkeGame.audio) {
-      window.pokkeGame.audio.playMenuMusic();
-    }
-    director.start('SPLASH_TO_TITLE', () => {
-      const card = document.getElementById('title-content-card');
-      if (card) {
-        card.classList.remove('hidden-splash');
-        card.classList.add('title-content-card-visible');
-      }
-    });
+    const card = document.getElementById('title-content-card');
+    if (card) { card.classList.add('hidden-splash'); card.classList.remove('title-content-card-visible'); }
+    playIntroVideoSequence();
   };
 
-  // Sobrescribe de forma limpia la transición Splash -> Puerta -> Título al hacer clic en el Cristal
+  // Al tocar el Cristal o presionar cualquier tecla, lanza inmediatamente el video de la Nave -> Tapa del Disco JUGAR
   window.pokkeDismissSplash = function (instant) {
     const splash = document.getElementById('title-splash-layer');
-    const card = document.getElementById('title-content-card');
     if (!splash || splash.classList.contains('dismissed')) return;
     splash.classList.add('dismissed');
-    if (instant) splash.style.display = 'none';
-    else setTimeout(() => { splash.style.display = 'none'; }, 750);
-    if (window.pokkeGame && window.pokkeGame.audio) {
-      window.pokkeGame.audio.playMenuMusic();
-    } else if (typeof audio !== 'undefined' && audio.playMenuMusic) {
-      audio.playMenuMusic();
-    }
-    const showCard = () => {
-      if (card) {
-        card.classList.remove('hidden-splash');
-        card.classList.add('title-content-card-visible');
-      }
-    };
     if (instant) {
-      showCard();
+      splash.style.display = 'none';
+      revealTitleCardAndMusic();
       return;
     }
-    director.start('SPLASH_TO_TITLE', showCard);
+    setTimeout(() => { splash.style.display = 'none'; }, 350);
+    playIntroVideoSequence();
   };
 
   function installHubOverrides() {

@@ -151,7 +151,15 @@
       </div>
     </div>
 
-    <!-- 0. PANTALLA INTRO / TÍTULO PRINCIPAL (ROSTREMKRAM) -->
+    <!-- OVERLAY DE VIDEO INTRODUCTORIO (SE REPRODUCE AL TOCAR EL CRISTAL INICIAL) -->
+    <div id="intro-video-overlay" class="intro-video-overlay hidden" role="dialog" aria-label="Intro Nave Rostremkram">
+      <video id="intro-ship-video" class="intro-ship-video" playsinline preload="auto" src="assets/intro/intro_ship.mp4"></video>
+      <div class="intro-video-vignette" aria-hidden="true"></div>
+      <div class="intro-video-flash" id="intro-video-flash" aria-hidden="true"></div>
+      <button id="btn-skip-intro-video" class="btn-cine-skip" type="button" onclick="if(window.pokkeSkipIntroVideo)window.pokkeSkipIntroVideo();">⏭ SALTAR [ESPACIO]</button>
+    </div>
+
+    <!-- 0. PANTALLA INTRO / TÍTULO PRINCIPAL (TAPA DEL DISCO ROSTREMKRAM) -->
     <div id="title-screen" class="overlay-modal title-screen-active">
       <div class="title-hero-backdrop" aria-hidden="true"></div>
       <canvas id="title-space-canvas" aria-hidden="true"></canvas>
@@ -167,78 +175,37 @@
         </div>
       </div>
 
-      <!-- CAPA 2: MENÚ PRINCIPAL CREADO DESDE CERO SOBRE LA CABINA PANORÁMICA -->
+      <!-- CAPA 2: MENÚ PRINCIPAL FIEL A LA TAPA DEL DISCO ROSTREMKRAM · POKKEFRIENDS -->
       <div id="title-content-card" class="title-content-card hidden-splash">
         <header class="title-brand-stage">
-          <div class="title-top-crest">
-            <span class="title-band-tag">✦ CAPÍTULO I · NAVE ROSTREMKRAM · 9 PLANETAS CORAZÓN ✦</span>
-          </div>
-
           <h1 class="title-main-logo title-sr-clean">ROSTREMKRAM · POKKEFRIENDS</h1>
-          <div class="title-chrome-lockup" aria-hidden="true">
-            <svg class="title-chrome-svg" viewBox="0 0 920 156" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="rkChromeGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#ffffff"/>
-                  <stop offset="28%" stop-color="#cfeaff"/>
-                  <stop offset="47%" stop-color="#3866a8"/>
-                  <stop offset="52%" stop-color="#191642"/>
-                  <stop offset="68%" stop-color="#ff8e53"/>
-                  <stop offset="86%" stop-color="#ff3688"/>
-                  <stop offset="100%" stop-color="#ffd580"/>
-                </linearGradient>
-                <linearGradient id="rkRimGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#e0f7ff"/>
-                  <stop offset="50%" stop-color="#7dd3fc"/>
-                  <stop offset="100%" stop-color="#ff77cc"/>
-                </linearGradient>
-                <filter id="rkChromeGlow" x="-12%" y="-25%" width="124%" height="150%">
-                  <feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#050618" flood-opacity="0.95"/>
-                  <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#00f3ff" flood-opacity="0.45"/>
-                </filter>
-              </defs>
-              <g filter="url(#rkChromeGlow)" transform="skewX(-7) translate(16, 0)">
-                <text x="460" y="106" text-anchor="middle"
-                  font-family="Orbitron, 'Arial Black', sans-serif"
-                  font-weight="900" font-size="82" letter-spacing="4"
-                  fill="url(#rkChromeGrad)" stroke="url(#rkRimGrad)" stroke-width="2.6" stroke-linejoin="round">ROSTREMKRAM</text>
-              </g>
-              <!-- Destellos estelares en los bordes cromados -->
-              <g fill="#ffffff">
-                <path d="M58 30 L61 42 L73 45 L61 48 L58 60 L55 48 L43 45 L55 42 Z" opacity="0.95"/>
-                <path d="M858 18 L861 29 L872 32 L861 35 L858 46 L855 35 L844 32 L855 29 Z" opacity="0.9"/>
-                <path d="M236 105 L238 113 L246 115 L238 117 L236 125 L234 117 L226 115 L234 113 Z" fill="#00f3ff" opacity="0.9"/>
-                <path d="M744 102 L746 110 L754 112 L746 114 L744 122 L742 114 L734 112 L742 110 Z" fill="#ff77cc" opacity="0.9"/>
-              </g>
-            </svg>
-            <div class="title-sub-brand">P O K K E F R I E N D S</div>
-          </div>
+          <img src="assets/sprites/rostremkram_logo_clean.png" alt="ROSTREMKRAM POKKEFRIENDS" class="title-album-logo-img">
         </header>
 
-        <!-- Menú Principal HUD sobre consola de cabina -->
+        <!-- Espacio abierto central para lucir la Nave Rostremkram cristalina y el rayo arcoíris -->
+        <div class="title-album-ship-stage" aria-hidden="true"></div>
+
+        <!-- Botonera limpia integrada en la base oscura del cosmos -->
         <div class="title-menu-nav">
           <button id="btn-title-play" class="title-btn title-btn-play" onclick="if(window.pokkePlayClicked){window.pokkePlayClicked();}else if(window.pokkeGoToWorlds){window.pokkeGoToWorlds(false);}else{document.getElementById('title-screen').classList.add('hidden');document.getElementById('worlds-screen').classList.remove('hidden');}">
-            <svg class="play-crystal-bg" viewBox="0 0 360 100" preserveAspectRatio="none" aria-hidden="true">
+            <svg class="play-crystal-bg" viewBox="0 0 360 88" preserveAspectRatio="none" aria-hidden="true">
               <defs>
                 <linearGradient id="crysCore" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="rgba(186,248,255,0.45)"/>
-                  <stop offset="48%" stop-color="rgba(168,85,247,0.42)"/>
-                  <stop offset="100%" stop-color="rgba(255,42,133,0.48)"/>
+                  <stop offset="0%" stop-color="rgba(56,189,248,0.28)"/>
+                  <stop offset="50%" stop-color="rgba(168,85,247,0.25)"/>
+                  <stop offset="100%" stop-color="rgba(255,42,133,0.34)"/>
                 </linearGradient>
                 <linearGradient id="crysEdge" x1="0" y1="0" x2="1" y2="0">
                   <stop offset="0%" stop-color="#00f3ff"/>
-                  <stop offset="50%" stop-color="#ffffff"/>
+                  <stop offset="35%" stop-color="#ffffff"/>
+                  <stop offset="68%" stop-color="#ffaa44"/>
                   <stop offset="100%" stop-color="#ff2a85"/>
                 </linearGradient>
               </defs>
-              <polygon points="34,6 326,6 354,50 326,94 34,94 6,50" fill="rgba(8,14,40,0.84)" stroke="url(#crysEdge)" stroke-width="3"/>
-              <polygon points="34,6 180,6 116,50 6,50" fill="rgba(255,255,255,0.22)"/>
-              <polygon points="180,6 326,6 354,50 244,50" fill="rgba(0,243,255,0.16)"/>
-              <polygon points="6,50 116,50 180,94 34,94" fill="rgba(192,132,252,0.22)"/>
-              <polygon points="244,50 354,50 326,94 180,94" fill="rgba(255,42,133,0.24)"/>
-              <polygon points="116,50 180,6 244,50 180,94" fill="url(#crysCore)"/>
-              <polyline points="34,6 116,50 34,94" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
-              <polyline points="326,6 244,50 326,94" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2"/>
+              <polygon points="28,4 332,4 354,44 332,84 28,84 6,44" fill="rgba(5,7,18,0.86)" stroke="url(#crysEdge)" stroke-width="2.6"/>
+              <polygon points="28,4 180,4 118,44 6,44" fill="rgba(255,255,255,0.12)"/>
+              <polygon points="180,4 332,4 354,44 242,44" fill="rgba(0,243,255,0.10)"/>
+              <polygon points="118,44 180,4 242,44 180,84" fill="url(#crysCore)"/>
             </svg>
             <span class="play-crystal-content">
               <span class="btn-glow-icon">▶</span>
